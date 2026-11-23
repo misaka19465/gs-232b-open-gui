@@ -23,6 +23,7 @@
 #include <QWidget>
 
 class GreatCircleMap;
+class QTimer;
 
 /** @brief 使用系统调色板绘制的方位角罗盘。 */
 class Compass final : public QWidget
@@ -56,10 +57,13 @@ protected:
 
 private:
     qreal radius() const;
+    void refreshNightMask();
     void updateMapStatus();
 
     GreatCircleMap *m_map;
+    QTimer *m_nightRefreshTimer;
     QImage m_themedMap;
+    QImage m_nightMask;
     QString m_stationGrid;
     bool m_mapEnabled = false;
     double m_antennaGain = 0.0;

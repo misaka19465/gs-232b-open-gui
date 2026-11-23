@@ -20,17 +20,24 @@
 #include "Compass.h"
 #include "GreatCircleMap.h"
 #include "GreatCircleMapPalette.h"
+#include "MaidenheadLocator.h"
+#include "SolarTerminator.h"
 
+#include <QDateTime>
 #include <QEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QTimer>
 #include <QtMath>
 
 namespace {
 
 constexpr qreal MinimumLobeWidth = 10.0;
 constexpr qreal MaximumLobeWidth = 180.0;
+constexpr int NightMaskDimension = 512;
+constexpr int NightMaskOpacity = 90;
+constexpr int NightMaskRefreshIntervalMs = 60000;
 
 QPointF compassDirection(qreal degrees)
 {
@@ -68,21 +75,32 @@ QPainterPath antennaLobePath(qreal angle, qreal radius, qreal gain)
 
 } // namespace
 
-Compass::Compass(QWidget *parent) : QWidget(parent), m_map(new GreatCircleMap(this))
+Compass::Compass(QWidget *parent)
+    : QWidget(parent), m_map(new GreatCircleMap(this)), m_nightRefreshTimer(new QTimer(this))
 {
     setObjectName(QStringLiteral("azimuthCompass"));
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     setAccessibleName(tr("Azimuth compass"));
+    m_nightRefreshTimer->setInterval(NightMaskRefreshIntervalMs);
+    connect(m_nightRefreshTimer, &QTimer::timeout, this, [this] {
+        refreshNightMask();
+        update();
+    });
     connect(m_map, &GreatCircleMap::changed, this, &Compass::updateMapStatus);
 }
 
 void Compass::setGreatCircleMapEnabled(bool enabled)
 {
     m_mapEnabled = enabled;
-    if (enabled)
+    if (enabled) {
+        refreshNightMask();
+        m_nightRefreshTimer->start();
         m_map->load(m_stationGrid);
-    else
+    } else {
+        m_nightRefreshTimer->stop();
+        m_nightMask = {};
         m_map->clear();
+    }
     updateMapStatus();
 }
 
@@ -103,6 +121,7 @@ void Compass::setAntennaGain(double gain)
 void Compass::updateMapStatus()
 {
     m_themedMap = {};
+    refreshNightMask();
     QString description;
     if (m_mapEnabled) {
         if (m_stationGrid.isEmpty()) {
@@ -136,9 +155,27 @@ QSize Compass::minimumSizeHint() const { return QSize(120, 120); }
 
 void Compass::changeEvent(QEvent *event)
 {
-    if (event->type() == QEvent::PaletteChange)
+    if (event->type() == QEvent::PaletteChange) {
         m_themedMap = {};
+        refreshNightMask();
+    }
     QWidget::changeEvent(event);
+}
+
+void Compass::refreshNightMask()
+{
+    m_nightMask = {};
+    if (!m_mapEnabled || m_map->image().isNull())
+        return;
+
+    const auto center = MaidenheadLocator::center(m_stationGrid);
+    if (!center)
+        return;
+
+    QColor shade = palette().color(QPalette::Active, QPalette::Shadow);
+    shade.setAlpha(NightMaskOpacity);
+    m_nightMask = SolarTerminator::nightMask(QSize(NightMaskDimension, NightMaskDimension), *center,
+                                              QDateTime::currentDateTimeUtc(), shade);
 }
 
 void Compass::paintEvent(QPaintEvent *)
@@ -170,6 +207,8 @@ void Compass::paintEvent(QPaintEvent *)
         circle.addEllipse(bounds);
         painter.setClipPath(circle);
         painter.drawImage(bounds, m_themedMap);
+        if (!m_nightMask.isNull())
+            painter.drawImage(bounds, m_nightMask);
         if (m_antennaGain > 0.0) {
             QColor fill = palette().color(QPalette::Active, QPalette::Highlight);
             fill.setAlpha(82);

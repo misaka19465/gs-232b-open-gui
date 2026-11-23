@@ -173,6 +173,8 @@ set(GUI_SOURCES
     GreatCircleMap.cpp
     GreatCircleMap.h
     GreatCircleMapPalette.h
+    SolarTerminator.cpp
+    SolarTerminator.h
     ConsolePanel.cpp
     ConsolePanel.h
     RotorModelDialog.cpp
@@ -301,6 +303,17 @@ if(BUILD_TESTING)
     add_test(NAME great_circle_map_tests COMMAND great_circle_map_tests)
     set_tests_properties(great_circle_map_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    add_executable(solar_terminator_tests
+        tests/SolarTerminatorTests.cpp
+        SolarTerminator.cpp
+        SolarTerminator.h
+    )
+    target_compile_features(solar_terminator_tests PRIVATE cxx_std_17)
+    target_include_directories(solar_terminator_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(solar_terminator_tests PRIVATE Qt5::Gui Qt5::Test)
+    add_test(NAME solar_terminator_tests COMMAND solar_terminator_tests)
+    set_tests_properties(solar_terminator_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     add_executable(target_bearing_tests tests/TargetBearingTests.cpp)
     target_link_libraries(target_bearing_tests PRIVATE gs232b_targeting Qt5::Test)
     add_test(NAME target_bearing_tests COMMAND target_bearing_tests)
@@ -313,6 +326,7 @@ if(BUILD_TESTING)
         MotionButtons.cpp MotionButtons.h
         AppSettings.cpp AppSettings.h
         Compass.cpp Compass.h
+        SolarTerminator.cpp SolarTerminator.h
         GreatCircleMap.cpp GreatCircleMap.h
         weather/WindDirectionOffsetDialog.cpp weather/WindDirectionOffsetDialog.h
     )
@@ -330,6 +344,7 @@ if(BUILD_TESTING)
         AppSettings.cpp AppSettings.h
         AzimuthScale.h
         Compass.cpp Compass.h
+        SolarTerminator.cpp SolarTerminator.h
         GreatCircleMap.cpp GreatCircleMap.h
     )
     target_link_libraries(angle_compensation_tests PRIVATE
@@ -345,6 +360,7 @@ if(BUILD_TESTING)
         MotionButtons.cpp MotionButtons.h
         AppSettings.cpp AppSettings.h
         Compass.cpp Compass.h
+        SolarTerminator.cpp SolarTerminator.h
         GreatCircleMap.cpp GreatCircleMap.h
     )
     target_link_libraries(shortest_path_tests PRIVATE
@@ -359,6 +375,7 @@ if(BUILD_TESTING)
         MotionButtons.cpp MotionButtons.h
         AppSettings.cpp AppSettings.h
         Compass.cpp Compass.h
+        SolarTerminator.cpp SolarTerminator.h
         GreatCircleMap.cpp GreatCircleMap.h
     )
     target_link_libraries(motion_control_tests PRIVATE
