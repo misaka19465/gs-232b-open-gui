@@ -68,6 +68,7 @@ signals:
     void disconnectRequested();
 
 private:
+    void refreshSerialPorts();
     void updateControls();
     void reportSettingsResult(bool saved);
 
@@ -75,6 +76,7 @@ private:
     QRadioButton *m_serialMode;
     QRadioButton *m_networkMode;
     QComboBox *m_serialPort;
+    QPushButton *m_refreshSerialPorts;
     QComboBox *m_baudRate;
     QLineEdit *m_address;
     QCheckBox *m_virtualCom;

@@ -25,12 +25,15 @@
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QGridLayout>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QSignalBlocker>
 #include <QSerialPortInfo>
+#include <QStyle>
 
 ConnectionDialog::ConnectionDialog(QWidget *parent)
     : QDialog(parent)
@@ -49,18 +52,20 @@ ConnectionDialog::ConnectionDialog(QWidget *parent)
     m_serialPort->setEditable(true);
     m_serialPort->setMinimumContentsLength(8);
     m_serialPort->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    const auto availablePorts = QSerialPortInfo::availablePorts();
-    QStringList availablePortNames;
-    for (const QSerialPortInfo &port : availablePorts) {
-        availablePortNames.append(port.portName());
-        m_serialPort->addItem(port.portName(), port.portName());
-    }
-    if (m_serialPort->count() == 0)
-        m_serialPort->addItem(tr("No serial ports found"), QString());
-    else
-        m_serialPort->setCurrentIndex(m_serialPort->findData(settings.serialPort(availablePortNames)));
+    auto *serialPortRow = new QWidget(this);
+    auto *serialPortLayout = new QHBoxLayout(serialPortRow);
+    serialPortLayout->setContentsMargins(0, 0, 0, 0);
+    serialPortLayout->setSpacing(4);
+    serialPortLayout->addWidget(m_serialPort, 1);
+    m_refreshSerialPorts = new QPushButton(serialPortRow);
+    m_refreshSerialPorts->setObjectName(QStringLiteral("refreshSerialPorts"));
+    m_refreshSerialPorts->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
+    m_refreshSerialPorts->setFixedSize(30, 30);
+    m_refreshSerialPorts->setAccessibleName(tr("Refresh serial ports"));
+    m_refreshSerialPorts->setToolTip(tr("Refresh serial ports"));
+    serialPortLayout->addWidget(m_refreshSerialPorts);
     layout->addWidget(m_serialMode, 0, 0);
-    layout->addWidget(m_serialPort, 0, 1);
+    layout->addWidget(serialPortRow, 0, 1);
 
     m_baudRate = new QComboBox(this);
     m_baudRate->setObjectName(QStringLiteral("baudRate"));
@@ -94,8 +99,6 @@ ConnectionDialog::ConnectionDialog(QWidget *parent)
     m_virtualClientPort->setObjectName(QStringLiteral("virtualClientPort"));
     for (QComboBox *port : {m_virtualApplicationPort, m_virtualClientPort}) {
         port->setEditable(true);
-        for (const QSerialPortInfo &info : availablePorts)
-            port->addItem(info.portName());
         port->setCurrentIndex(-1);
         port->lineEdit()->setPlaceholderText(tr("Select a COM port"));
     }
@@ -107,6 +110,8 @@ ConnectionDialog::ConnectionDialog(QWidget *parent)
     virtualLayout->addRow(pairHint);
     layout->addWidget(m_virtualPortOptions, 3, 1, 1, 2);
 #endif
+
+    refreshSerialPorts();
 
     m_status = new QLabel(this);
     m_status->setObjectName(QStringLiteral("connectionMessage"));
@@ -143,6 +148,8 @@ ConnectionDialog::ConnectionDialog(QWidget *parent)
     });
     connect(m_networkMode, &QRadioButton::toggled, this, &ConnectionDialog::updateControls);
     connect(m_virtualCom, &QCheckBox::toggled, this, &ConnectionDialog::updateControls);
+    connect(m_refreshSerialPorts, &QPushButton::clicked,
+            this, &ConnectionDialog::refreshSerialPorts);
     connect(buttons, &QDialogButtonBox::accepted, this, &ConnectionDialog::connectRequested);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     // NOTE: 连接状态只由真实传输后端回写，连接按钮不伪造成功状态。
@@ -154,6 +161,60 @@ void ConnectionDialog::reportSettingsResult(bool saved)
     if (!saved)
         QMessageBox::warning(this, tr("Application settings"),
                              tr("Could not save application settings."));
+}
+
+void ConnectionDialog::refreshSerialPorts()
+{
+    const bool showingNoPortsPlaceholder = m_serialPort->count() == 1 &&
+                                           m_serialPort->itemData(0).toString().isEmpty() &&
+                                           m_serialPort->currentIndex() == 0 &&
+                                           m_serialPort->currentText() == m_serialPort->itemText(0);
+    const QString previousSelection = showingNoPortsPlaceholder
+                                          ? QString()
+                                          : m_serialPort->currentText().trimmed();
+    QStringList availablePortNames;
+    for (const QSerialPortInfo &port : QSerialPortInfo::availablePorts())
+        availablePortNames.append(port.portName());
+
+    {
+        const QSignalBlocker blocker(m_serialPort);
+        m_serialPort->clear();
+        if (availablePortNames.isEmpty()) {
+            m_serialPort->addItem(tr("No serial ports found"), QString());
+            if (!previousSelection.isEmpty())
+                m_serialPort->setEditText(previousSelection);
+        } else {
+            for (const QString &portName : availablePortNames)
+                m_serialPort->addItem(portName, portName);
+
+            const QString preferredPort = previousSelection.isEmpty()
+                                              ? AppSettings().serialPort(availablePortNames)
+                                              : previousSelection;
+            const int preferredIndex = m_serialPort->findData(preferredPort);
+            if (preferredIndex >= 0)
+                m_serialPort->setCurrentIndex(preferredIndex);
+            else if (!preferredPort.isEmpty())
+                m_serialPort->setEditText(preferredPort);
+            else
+                m_serialPort->setCurrentIndex(0);
+        }
+    }
+
+#ifdef Q_OS_WIN
+    for (QComboBox *portCombo : {m_virtualApplicationPort, m_virtualClientPort}) {
+        const QString previousPort = portCombo->currentText().trimmed();
+        const QSignalBlocker blocker(portCombo);
+        portCombo->clear();
+        portCombo->addItems(availablePortNames);
+        const int previousIndex = portCombo->findText(previousPort, Qt::MatchFixedString);
+        if (previousIndex >= 0)
+            portCombo->setCurrentIndex(previousIndex);
+        else if (!previousPort.isEmpty())
+            portCombo->setEditText(previousPort);
+        else
+            portCombo->setCurrentIndex(-1);
+    }
+#endif
 }
 
 bool ConnectionDialog::isConnected() const { return m_connected; }
@@ -226,6 +287,11 @@ void ConnectionDialog::updateControls()
     m_serialMode->setEnabled(!locked);
     m_networkMode->setEnabled(!locked);
     m_serialPort->setEnabled(!locked && !network);
+    bool refreshSerialPortsEnabled = !network;
+#ifdef Q_OS_WIN
+    refreshSerialPortsEnabled = refreshSerialPortsEnabled || isVirtualComEnabled();
+#endif
+    m_refreshSerialPorts->setEnabled(!locked && refreshSerialPortsEnabled);
     bool baudRateEnabled = !network;
 #ifdef Q_OS_WIN
     baudRateEnabled = baudRateEnabled || isVirtualComEnabled();

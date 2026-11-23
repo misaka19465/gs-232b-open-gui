@@ -37,6 +37,10 @@
             <translation>串口</translation>
         </message>
         <message>
+            <source>Refresh serial ports</source>
+            <translation>刷新串口列表</translation>
+        </message>
+        <message>
             <location filename="../ConnectionDialog.cpp" line="30" />
             <source>Baud rate</source>
             <translation>波特率</translation>
