@@ -48,6 +48,7 @@ private slots:
     void bothStopButtonsCancelDeferredMotion();
     void positioningCancelsJogWithoutLateStop();
     void cancelledHoldCannotRestartOnReentry();
+    void positionFeedbackPreservesPendingElevation();
     void modeChangesCancelDeferredMotion();
     void longPathOnlyChangesGeographicTargets_data();
     void longPathOnlyChangesGeographicTargets();
@@ -209,6 +210,27 @@ void MotionControlTests::positioningCancelsJogWithoutLateStop()
     QCOMPARE(commands.at(2).first().toString(), QStringLiteral("M370"));
     QTest::mouseRelease(button, Qt::LeftButton);
     QCOMPARE(commands.size(), 3);
+}
+
+void MotionControlTests::positionFeedbackPreservesPendingElevation()
+{
+    ControlPanel panel;
+    panel.setCommandEnabled(true);
+    panel.setPosition(100, 20);
+    QSignalSpy commands(&panel, &ControlPanel::commandRequested);
+    auto *slider = panel.findChild<QSlider *>();
+
+    slider->setValue(60);
+    panel.setPosition(101, 15);
+    QCOMPARE(panel.azimuth(), 101);
+    QCOMPARE(panel.elevation(), 15);
+    QCOMPARE(slider->value(), 60);
+
+    QTRY_COMPARE(commands.size(), 1);
+    QCOMPARE(commands.first().first().toString(), QStringLiteral("W101 060"));
+
+    panel.setPosition(102, 30);
+    QCOMPARE(slider->value(), 30);
 }
 
 void MotionControlTests::modeChangesCancelDeferredMotion()

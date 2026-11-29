@@ -379,6 +379,9 @@ void ControlPanel::setPosition(int azimuth, int elevation)
     // NOTE: 取模仅影响方位显示与目标选解，内部反馈和 W 命令始终保留机械行程。
     const qint64 corrected = m_azimuthScale.corrected(m_azimuthValue);
     m_compass->setAngle(AzimuthScale::normalized(corrected));
+    // NOTE: 定时器到期时从滑条读取待发目标，期间实测回包只更新读数。
+    if (m_elevationCommandTimer->isActive())
+        return;
     const QSignalBlocker blocker(m_slider);
     m_slider->setValue(m_elevationValue);
 }
