@@ -44,14 +44,24 @@ void MainWindow::createGridTrackerMenu(QMenu *bridge)
     m_gridTracker->setLongPathEnabled(m_control->longPathEnabled());
     connect(m_control, &ControlPanel::longPathEnabledChanged,
             m_gridTracker, &GridTrackerController::setLongPathEnabled);
-    connect(m_gridTracker, &GridTrackerController::commandRequested, this, [this](const QString &command) {
+    const auto canPosition = [this] {
         updateBridgeState();
-        if (!m_transport->isOpen() || !m_connection->isConnected() ||
-            m_connection->isVirtualComEnabled() || !m_pendingCalibrationCommand.isEmpty() ||
-            !m_control->trackingEnabled())
-            return;
-        m_control->cancelPendingMotion();
-        sendControlCommand(command);
+        return m_transport->isOpen() && m_connection->isConnected() &&
+               !m_connection->isVirtualComEnabled() && m_pendingCalibrationCommand.isEmpty() &&
+               m_control->trackingEnabled();
+    };
+    connect(m_gridTracker, &GridTrackerController::commandRequested, this,
+            [this, canPosition](const QString &command) {
+        if (canPosition()) {
+            m_control->cancelPendingMotion();
+            sendControlCommand(command);
+        }
+    });
+    connect(m_gridTracker, &GridTrackerController::elevationRequested, this,
+            [this, canPosition](int elevation) {
+        // NOTE: GridTracker 的定位在固件未提供型号查询时仍可用。
+        if (canPosition())
+            m_control->requestElevation(elevation);
     });
     connect(m_gridTracker, &GridTrackerController::errorOccurred, this, [this](const QString &message) {
         m_console->appendError(message);

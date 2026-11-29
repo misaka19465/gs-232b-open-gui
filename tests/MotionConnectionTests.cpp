@@ -19,6 +19,8 @@
 
 #include "CommunicationProtocol.h"
 #include "ConnectionDialog.h"
+#include "ConsolePanel.h"
+#include "ControlPanel.h"
 #include "MainWindow.h"
 
 #include <QComboBox>
@@ -47,6 +49,7 @@ private slots:
     void init();
     void cleanup();
     void websocketJogStopsBeforeDisconnectAndDoesNotResume();
+    void elevationUsesAzimuthTargetOrCurrentSessionFeedback();
 #ifdef Q_OS_UNIX
     void serialJogStopReachesDeviceBeforeClosing_data();
     void serialJogStopReachesDeviceBeforeClosing();
@@ -106,6 +109,75 @@ void MotionConnectionTests::websocketJogStopsBeforeDisconnectAndDoesNotResume()
     QTest::qWait(30);
     QVERIFY(!commands.contains(QStringLiteral("R\r")));
     QVERIFY(!commands.contains(QStringLiteral("A\r")));
+}
+
+void MotionConnectionTests::elevationUsesAzimuthTargetOrCurrentSessionFeedback()
+{
+    QWebSocketServer server(QStringLiteral("motion-test"), QWebSocketServer::NonSecureMode);
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    QPointer<QWebSocket> peer;
+    QStringList elevationCommands;
+    connect(&server, &QWebSocketServer::newConnection, &server, [&] {
+        peer = server.nextPendingConnection();
+        peer->setParent(&server);
+        connect(peer, &QWebSocket::textMessageReceived, &server, [&](const QString &message) {
+            if (message.startsWith(QLatin1Char('W')))
+                elevationCommands.append(message);
+        });
+    });
+    m_window->findChild<QRadioButton *>(QStringLiteral("networkMode"))->setChecked(true);
+    m_window->findChild<QLineEdit *>(QStringLiteral("websocketAddress"))
+        ->setText(QStringLiteral("ws://127.0.0.1:%1").arg(server.serverPort()));
+    m_connection->connectRequested();
+    QTRY_VERIFY(peer && m_connection->isConnected());
+
+    auto *panel = m_window->findChild<ControlPanel *>();
+    auto *console = m_window->findChild<ConsolePanel *>();
+    QSignalSpy feedback(m_window->findChild<Communication::Transport *>(),
+                        &Communication::Transport::bytesReceived);
+    QSignalSpy errors(panel, &ControlPanel::inputError);
+    panel->requestElevation(45);
+    QCOMPARE(errors.size(), 1);
+    peer->sendTextMessage(QStringLiteral("EL=020\r\n"));
+    QTRY_COMPARE(feedback.size(), 1);
+    panel->requestElevation(45);
+    QCOMPARE(errors.size(), 2);
+
+    peer->sendTextMessage(QStringLiteral("AZ=350 EL=020\r\n"));
+    QTRY_COMPARE(panel->azimuth(), 350);
+    panel->requestAzimuthBearing(10);
+    peer->sendTextMessage(QStringLiteral("AZ=355 EL=020\r\n"));
+    QTRY_COMPARE(panel->azimuth(), 355);
+    panel->requestElevation(45);
+    QTRY_COMPARE(elevationCommands, QStringList{QStringLiteral("W370 045\r")});
+
+    console->commandRequested(QStringLiteral("w405 050"));
+    panel->requestElevation(55);
+    QTRY_COMPARE(elevationCommands.size(), 2);
+    QCOMPARE(elevationCommands.last(), QStringLiteral("W405 055\r"));
+
+    console->commandRequested(QStringLiteral("A"));
+    panel->requestElevation(60);
+    QCOMPARE(errors.size(), 3);
+    peer->sendTextMessage(QStringLiteral("AZ=362\r\n"));
+    QTRY_COMPARE(panel->azimuth(), 362);
+    panel->requestElevation(60);
+    QTRY_COMPARE(elevationCommands.size(), 3);
+    QCOMPARE(elevationCommands.last(), QStringLiteral("W362 060\r"));
+
+    panel->requestAzimuthBearing(85);
+    m_connection->disconnectRequested();
+    QTRY_VERIFY(!m_connection->isConnected());
+    peer.clear();
+    m_connection->connectRequested();
+    QTRY_VERIFY(peer && m_connection->isConnected());
+    panel->requestElevation(70);
+    QCOMPARE(errors.size(), 4);
+    peer->sendTextMessage(QStringLiteral("AZ=000\r\n"));
+    QTRY_COMPARE(feedback.size(), 5);
+    panel->requestElevation(70);
+    QTRY_COMPARE(elevationCommands.size(), 4);
+    QCOMPARE(elevationCommands.last(), QStringLiteral("W000 070\r"));
 }
 
 #ifdef Q_OS_UNIX

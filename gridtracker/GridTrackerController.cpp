@@ -142,16 +142,16 @@ void GridTrackerController::readDatagrams()
                 emit errorOccurred(tr("GridTracker turn command ignored: no recent rotator position is available."));
                 continue;
             }
-            int target = m_azimuth;
-            if (request.azimuth) {
-                const AzimuthScale scale(m_offset);
-                const int bearing = m_longPath ? AzimuthScale::normalized(*request.azimuth + 180)
-                                              : *request.azimuth;
-                const auto direct = scale.mechanical(bearing);
-                target = !m_shortestPath && direct ? *direct
-                    : scale.mechanicalBearing(bearing, m_shortestPath ? m_azimuth : 0);
+            if (!request.azimuth) {
+                emit elevationRequested(*request.elevation);
+                continue;
             }
-            // NOTE: 仅方位请求使用 M，保留仰角；仅仰角请求在 W 中保持实测机械方位。
+            const AzimuthScale scale(m_offset);
+            const int bearing = m_longPath ? AzimuthScale::normalized(*request.azimuth + 180)
+                                          : *request.azimuth;
+            const auto direct = scale.mechanical(bearing);
+            const int target = !m_shortestPath && direct ? *direct
+                : scale.mechanicalBearing(bearing, m_shortestPath ? m_azimuth : 0);
             const QString command = request.elevation
                 ? QStringLiteral("W%1 %2").arg(target, 3, 10, QLatin1Char('0'))
                       .arg(*request.elevation, 3, 10, QLatin1Char('0'))

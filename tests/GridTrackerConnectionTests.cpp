@@ -399,7 +399,7 @@ void GridTrackerConnectionTests::longPathOnlyChangesRequestedAzimuth()
     send(Turn);
     QTRY_VERIFY(m_commands.contains(QStringLiteral("M160\r")));
     send("<PST><ELEVATION>0</ELEVATION></PST>");
-    QTRY_VERIFY(m_commands.contains(QStringLiteral("W350 000\r")));
+    QTRY_VERIFY(m_commands.contains(QStringLiteral("W160 000\r")));
     send(Poll);
     QCOMPARE(receive(), QByteArray("AZ:20"));
     QCOMPARE(receive(), QByteArray("EL:20"));

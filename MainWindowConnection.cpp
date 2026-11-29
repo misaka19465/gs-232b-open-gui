@@ -84,8 +84,12 @@ void MainWindow::updateConnectionState()
     m_transportStatus->setText(virtualCom && m_virtualSerial->isRunning()
                                   ? tr("WebSocket (%1)").arg(m_virtualSerial->clientPortName())
                                   : m_connection->isNetworkMode() ? tr("WebSocket") : tr("Serial"));
-    if (!m_connection->isConnected())
-        setDevicePosition(0, 0);
+    if (!commandEnabled) {
+        m_controllerAzimuth = 0;
+        m_controllerElevation = 0;
+        m_control->resetPosition();
+        updateCalibrationPosition();
+    }
 }
 
 void MainWindow::openTransport()

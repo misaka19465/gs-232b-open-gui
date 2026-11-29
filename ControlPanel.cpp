@@ -210,7 +210,8 @@ ControlPanel::ControlPanel(QWidget *parent) : QWidget(parent)
     elevationLayout->addWidget(elevationPresetGroup, 1);
     layout->addWidget(m_elevationControls, 2);
 
-    connect(m_elevationPresets, &AnglePresets::angleRequested, this, &ControlPanel::requestElevation);
+    connect(m_elevationPresets, &AnglePresets::angleRequested,
+            this, &ControlPanel::requestLocalElevation);
     connect(m_elevationPresets, &AnglePresets::inputRejected, this, &ControlPanel::inputError);
 
     connect(m_slider, &QSlider::valueChanged, this, [this] {
@@ -218,7 +219,7 @@ ControlPanel::ControlPanel(QWidget *parent) : QWidget(parent)
             m_elevationCommandTimer->start();
     });
     connect(m_elevationCommandTimer, &QTimer::timeout, this, [this] {
-        requestElevation(m_slider->value());
+        requestLocalElevation(m_slider->value());
     });
 
     setupMotionButtons();
@@ -253,7 +254,7 @@ void ControlPanel::setShortestPathEnabled(bool enabled)
     cancelPendingMotion();
     updateAzimuthInput();
     m_azimuthPresets->setShortestPathEnabled(enabled);
-    setPosition(m_azimuthValue, m_elevationValue);
+    refreshPositionDisplay();
 }
 
 void ControlPanel::setAzimuthOffset(int degrees)
@@ -262,7 +263,7 @@ void ControlPanel::setAzimuthOffset(int degrees)
     cancelPendingMotion();
     updateAzimuthInput();
     m_azimuthPresets->setAzimuthOffset(degrees);
-    setPosition(m_azimuthValue, m_elevationValue);
+    refreshPositionDisplay();
 }
 
 void ControlPanel::updateAzimuthInput()
@@ -346,7 +347,7 @@ void ControlPanel::submitElevationInput()
         emit inputError(tr("Enter an angle from 0 to 180°."));
         return;
     }
-    requestElevation(angle);
+    requestLocalElevation(angle);
 }
 
 void ControlPanel::setCommandEnabled(bool enabled)
@@ -369,14 +370,34 @@ void ControlPanel::setCommandEnabled(bool enabled)
     m_elevationPresets->setEnabled(true);
 }
 
-void ControlPanel::setPosition(int azimuth, int elevation)
+void ControlPanel::setPosition(std::optional<int> azimuth, int elevation)
 {
-    m_azimuthValue = qBound(0, azimuth, 450);
+    if (azimuth) {
+        m_azimuthValue = qBound(0, *azimuth, 450);
+        m_measuredAzimuth = azimuth;
+        if (m_azimuthTarget == azimuth)
+            m_azimuthTarget.reset();
+    }
     m_elevationValue = qBound(0, elevation, 180);
+    refreshPositionDisplay();
+}
+
+void ControlPanel::resetPosition()
+{
+    m_azimuthValue = 0;
+    m_elevationValue = 0;
+    m_measuredAzimuth.reset();
+    m_azimuthTarget.reset();
+    m_azimuthJogging = false;
+    refreshPositionDisplay();
+}
+
+void ControlPanel::refreshPositionDisplay()
+{
     m_azimuth->setText(QStringLiteral("%1°").arg(m_azimuthScale.corrected(m_azimuthValue),
                                                  3, 10, QLatin1Char('0')));
     m_elevation->setText(QStringLiteral("%1°").arg(m_elevationValue, 3, 10, QLatin1Char('0')));
-    // NOTE: 取模仅影响方位显示与目标选解，内部反馈和 W 命令始终保留机械行程。
+    // NOTE: 取模仅影响方位显示与目标选解。
     const qint64 corrected = m_azimuthScale.corrected(m_azimuthValue);
     m_compass->setAngle(AzimuthScale::normalized(corrected));
     // NOTE: 定时器到期时从滑条读取待发目标，期间实测回包只更新读数。

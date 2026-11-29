@@ -484,14 +484,16 @@ void MainWindow::createMenus()
     aboutAction->setObjectName(QStringLiteral("aboutAction"));
 }
 
-void MainWindow::setDevicePosition(int azimuth, int elevation)
+void MainWindow::setDevicePosition(std::optional<int> azimuth, int elevation)
 {
     // NOTE: 校准保留设备原值，避免越过满量程的反馈被主控件钳位为 450° 或 180°。
-    m_controllerAzimuth = azimuth;
     m_controllerElevation = elevation;
-    m_wsjtX->setPosition(azimuth);
     m_control->setPosition(azimuth, elevation);
-    m_windProtection->setCurrentAzimuth(azimuth);
+    if (azimuth) {
+        m_controllerAzimuth = *azimuth;
+        m_wsjtX->setPosition(*azimuth);
+        m_windProtection->setCurrentAzimuth(*azimuth);
+    }
     updateCalibrationPosition();
 }
 
@@ -800,7 +802,10 @@ void MainWindow::sendControlCommand(const QString &command)
     const QByteArray logBytes = Communication::commandForLog(bytes);
     const bool reportAsSent = logBytes == bytes;
     // NOTE: 普通命令沿用真实发送信号；敏感命令仅在发送成功后显示脱敏副本。
-    if (m_transport->sendCommand(command, reportAsSent) && !reportAsSent)
+    if (!m_transport->sendCommand(command, reportAsSent))
+        return;
+    m_control->recordCommandSent(command);
+    if (!reportAsSent)
         m_console->appendSent(logBytes);
 }
 
@@ -1001,7 +1006,7 @@ void MainWindow::handleReceivedBytes(const QByteArray &bytes)
             m_n1mm->setPosition(azMatch.captured(1).toInt());
             m_gridTracker->setAzimuthPosition(azMatch.captured(1).toInt());
         } else if (const auto elMatch = elevationOnly.match(text); elMatch.hasMatch()) {
-            setDevicePosition(m_controllerAzimuth, elMatch.captured(1).toInt());
+            setDevicePosition(std::nullopt, elMatch.captured(1).toInt());
             m_gridTracker->setElevationPosition(elMatch.captured(1).toInt());
         }
     }

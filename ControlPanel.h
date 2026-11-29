@@ -56,8 +56,12 @@ public:
     bool trackingEnabled() const { return m_trackingEnabled; }
     /** @return 本地网格/DXCC 及 GridTracker 目标是否使用长径；直接角度及实测值不变。 */
     bool longPathEnabled() const { return m_longPathEnabled; }
-    /** @brief 更新设备实测角度，不触发滑条定位请求。 */
-    void setPosition(int azimuth, int elevation);
+    /** @brief 更新设备实测角度。仅收到仰角时，方位传入 std::nullopt。 */
+    void setPosition(std::optional<int> azimuth, int elevation);
+    /** @brief 断线时清除实测角度和本连接的方位目标。 */
+    void resetPosition();
+    /** @brief 在命令成功交给传输层后更新方位目标或停止状态。 */
+    void recordCommandSent(const QString &command);
     /** @brief 更新显示、数字输入和预设的方位补偿；保留设备读数，不发送命令。 */
     void setAzimuthOffset(int degrees);
     /** @brief 切换方位取模显示与最近可达位置选解；取消待提交输入，不发送旋转命令。 */
@@ -74,11 +78,13 @@ public:
     void setWindWeatherProvider(WindWeather::Provider provider);
     /** @brief 按圆周方位选择最近可达行程并请求定位。 */
     void requestAzimuthBearing(int bearing);
+    /** @brief 按当前方位目标或实测方位合成双轴命令，调用方须提供 0–180°。 */
+    void requestElevation(int angle);
     /** @brief 按本站网格及长径偏好解析目标并请求定位；不依赖手动/追踪模式。 */
     bool requestTarget(const QString &target);
     /** @return 已保存的抗风模式状态。 */
     bool windProtectionEnabled() const { return m_windProtectionEnabled; }
-    /** @return 最近一次设备方位读数，不包含补偿；供分轴反馈及 W 命令保留机械行程。 */
+    /** @return 界面保留的机械方位读数，不包含补偿。 */
     int azimuth() const;
     /** @return 当前界面保留的仰角读数。 */
     int elevation() const;
@@ -100,7 +106,8 @@ signals:
 private:
     void setupMotionButtons();
     void requestAzimuth(int mechanical);
-    void requestElevation(int angle);
+    void requestLocalElevation(int angle);
+    void refreshPositionDisplay();
     void submitAzimuthInput();
     void submitElevationInput();
     void updateAzimuthInput();
@@ -124,6 +131,9 @@ private:
     AzimuthScale m_azimuthScale;
     int m_azimuthValue = 0;
     int m_elevationValue = 0;
+    std::optional<int> m_measuredAzimuth;
+    std::optional<int> m_azimuthTarget;
+    bool m_azimuthJogging = false;
     bool m_shortestPathEnabled = true;
     bool m_commandEnabled = false;
     bool m_elevationSupported = true;

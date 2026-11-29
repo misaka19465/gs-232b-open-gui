@@ -28,6 +28,7 @@
 #include <QString>
 
 #include <functional>
+#include <optional>
 
 class QAction;
 class CalibrationDialog;
@@ -94,8 +95,8 @@ private:
     void updateBridgeState();
     void openN1mmName();
     void updateConnectionState();
-    /** @brief 将设备原始角度同步到主控件和校准窗口，保留超出主控件显示范围的校准反馈。 */
-    void setDevicePosition(int azimuth, int elevation);
+    /** @brief 同步设备读数；仅收到仰角时传入 std::nullopt，校准保留原始角度。 */
+    void setDevicePosition(std::optional<int> azimuth, int elevation);
     void openTransport();
     void closeTransport();
     void setupVirtualSerial();

@@ -116,6 +116,7 @@ void GridTrackerTests::convertsHeadingsAndPreservesOtherAxis()
     controller.setAzimuthPosition(350);
     QVERIFY(controller.setEnabled(true));
     QSignalSpy commands(&controller, &GridTrackerController::commandRequested);
+    QSignalSpy elevations(&controller, &GridTrackerController::elevationRequested);
     QUdpSocket sender;
     send(sender, Turn);
     QTRY_COMPARE(commands.size(), 1);
@@ -131,8 +132,9 @@ void GridTrackerTests::convertsHeadingsAndPreservesOtherAxis()
     QTRY_COMPARE(commands.size(), 1);
     QCOMPARE(commands.takeFirst().at(0).toString(), QStringLiteral("W340 045"));
     send(sender, "<PST><ELEVATION>0</ELEVATION></PST>");
-    QTRY_COMPARE(commands.size(), 1);
-    QCOMPARE(commands.takeFirst().at(0).toString(), QStringLiteral("W350 000"));
+    QTRY_COMPARE(elevations.size(), 1);
+    QCOMPARE(elevations.takeFirst().at(0).toInt(), 0);
+    QVERIFY(commands.isEmpty());
 
     controller.setAzimuthOffset(std::numeric_limits<int>::min());
     send(sender, Turn);

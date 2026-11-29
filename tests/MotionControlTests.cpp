@@ -334,6 +334,7 @@ void MotionControlTests::longPathPreservesMeasurementsPresetsAndElevation()
     panel.setCommandEnabled(true);
     panel.setPosition(350, 20);
     panel.findChild<QCheckBox *>(QStringLiteral("longPath"))->setChecked(true);
+    connect(&panel, &ControlPanel::commandRequested, &panel, &ControlPanel::recordCommandSent);
     QSignalSpy commands(&panel, &ControlPanel::commandRequested);
     panel.findChild<QPushButton *>(QStringLiteral("azimuthPreset0"))->click();
     QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M190"));
@@ -341,7 +342,7 @@ void MotionControlTests::longPathPreservesMeasurementsPresetsAndElevation()
     QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M190"));
     panel.findChild<QSlider *>()->setValue(45);
     QTRY_COMPARE(commands.size(), 1);
-    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("W350 045"));
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("W190 045"));
     QCOMPARE(AppSettings().presetAngle(AppSettings::Axis::Azimuth, 0), 190);
     QCOMPARE(panel.azimuth(), 350);
     QCOMPARE(panel.elevation(), 20);

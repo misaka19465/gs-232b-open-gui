@@ -244,6 +244,10 @@
             <translation>请输入 0 到 180° 之间的角度。</translation>
         </message>
         <message>
+            <source>Elevation positioning requires a valid azimuth target or position.</source>
+            <translation>仰角定位需要有效的方位目标或实测方位。</translation>
+        </message>
+        <message>
             <source>Connect to the rotator before selecting a target.</source>
             <translation>选择目标前请先连接旋转器。</translation>
         </message>

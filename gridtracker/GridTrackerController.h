@@ -56,6 +56,8 @@ public:
 signals:
     /** @brief 请求发送 GS-232B 的 Mddd 或 Wddd eee；宿主仍须检查设备可控状态。 */
     void commandRequested(const QString &command);
+    /** @brief 请求单轴仰角定位，由宿主选择 W 命令的方位字段。 */
+    void elevationRequested(int elevation);
     /** @brief 监听、回复失败或定位缺少新鲜实测方位，供宿主显示。 */
     void errorOccurred(const QString &message);
 

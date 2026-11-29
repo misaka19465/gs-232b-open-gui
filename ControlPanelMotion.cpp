@@ -20,6 +20,7 @@
 #include "ControlPanel.h"
 #include "MotionButtons.h"
 
+#include <QRegularExpression>
 #include <QTimer>
 
 void ControlPanel::setupMotionButtons()
@@ -52,15 +53,52 @@ void ControlPanel::requestAzimuth(int mechanical)
     emit commandRequested(QStringLiteral("M%1").arg(mechanical, 3, 10, QLatin1Char('0')));
 }
 
+void ControlPanel::requestLocalElevation(int angle)
+{
+    if (m_elevationSupported)
+        requestElevation(angle);
+}
+
 void ControlPanel::requestElevation(int angle)
 {
-    if (!m_commandEnabled || !m_elevationSupported)
+    if (!m_commandEnabled)
         return;
     cancelPendingMotion();
-    // NOTE: 仰角单轴定位保留实测机械方位，不能应用 LP 或方位补偿。
+    const auto azimuth = m_azimuthTarget ? m_azimuthTarget : m_measuredAzimuth;
+    if (m_azimuthJogging || !azimuth || *azimuth < 0 || *azimuth > 450) {
+        emit inputError(tr("Elevation positioning requires a valid azimuth target or position."));
+        return;
+    }
+    // NOTE: W 的方位字段沿用机械角，避免中途的反馈改写仍在执行的方位目标。
     emit commandRequested(QStringLiteral("W%1 %2")
-                              .arg(m_azimuthValue, 3, 10, QLatin1Char('0'))
+                              .arg(*azimuth, 3, 10, QLatin1Char('0'))
                               .arg(angle, 3, 10, QLatin1Char('0')));
+}
+
+void ControlPanel::recordCommandSent(const QString &command)
+{
+    static const QRegularExpression pointTarget(QStringLiteral("^(?:M|W)([0-9]{3})(?: +([0-9]{3}))?$"));
+    const QString line = command.trimmed().toUpper();
+    if (line.startsWith(QLatin1Char('M')) || line.startsWith(QLatin1Char('W'))) {
+        const auto match = pointTarget.match(line);
+        const int azimuth = match.captured(1).toInt();
+        const bool dualAxis = line.startsWith(QLatin1Char('W'));
+        if (match.hasMatch() && azimuth <= 450 && dualAxis == !match.captured(2).isEmpty() &&
+            (!dualAxis || match.captured(2).toInt() <= 180)) {
+            m_azimuthTarget = azimuth;
+            m_azimuthJogging = false;
+            return;
+        }
+    } else if (line != QStringLiteral("A") && line != QStringLiteral("S") &&
+               line != QStringLiteral("L") && line != QStringLiteral("R") &&
+               line != QStringLiteral("P36") && line != QStringLiteral("P45") &&
+               line != QStringLiteral("Z")) {
+        return;
+    }
+    // NOTE: 停止、点动和坐标模式变化后，旧样本不能用于下一条 W。
+    m_azimuthTarget.reset();
+    m_measuredAzimuth.reset();
+    m_azimuthJogging = line == QStringLiteral("L") || line == QStringLiteral("R");
 }
 
 void ControlPanel::cancelPendingMotion()

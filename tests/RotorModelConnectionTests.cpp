@@ -253,7 +253,10 @@ void RotorModelConnectionTests::readsConfiguredModel()
     const bool elevationSupported = modelId <= 4 || modelId == 6 || modelId == 7 || modelId >= 15;
     auto *slider = m_window->findChild<QSlider *>(QStringLiteral("elevationSlider"));
     QCOMPARE(slider->isEnabled(), elevationSupported);
-    QSignalSpy commands(m_window->findChild<ControlPanel *>(), &ControlPanel::commandRequested);
+    auto *panel = m_window->findChild<ControlPanel *>();
+    m_peer->sendTextMessage(QStringLiteral("AZ=120 EL=020\r\n"));
+    QTRY_COMPARE(panel->azimuth(), 120);
+    QSignalSpy commands(panel, &ControlPanel::commandRequested);
     m_window->findChild<QPushButton *>(QStringLiteral("elevationPreset0"))->click();
     QCOMPARE(commands.size(), elevationSupported ? 1 : 0);
 
