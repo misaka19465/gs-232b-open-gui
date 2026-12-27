@@ -168,6 +168,8 @@ void N1mmTests::resolvesTargets_data()
     QTest::newRow("fractional") << 1.5 << -0.5 << 0 << 0 << true << false << 2;
     QTest::newRow("bidirectional") << 190.0 << 0.0 << 0 << 10 << true << true << 10;
     QTest::newRow("bidirectional-overlap") << 250.0 << 0.0 << 0 << 440 << true << true << 430;
+    QTest::newRow("bidirectional-no-shortest-overlap") << 250.0 << 0.0 << 0 << 440 << false << true << 250;
+    QTest::newRow("bidirectional-no-shortest-reverse") << 190.0 << 0.0 << 0 << 10 << false << true << 10;
     QTest::newRow("full-travel") << 450.0 << 0.0 << 0 << 440 << false << false << 450;
     QTest::newRow("continuous-wrapped-compensation") << 10.0 << 0.0 << 30 << 350 << false << false << 340;
     QTest::newRow("tied-bidirectional") << 90.0 << 0.0 << 0 << 180 << true << true << 90;

@@ -149,9 +149,7 @@ void GridTrackerController::readDatagrams()
             const AzimuthScale scale(m_offset);
             const int bearing = m_longPath ? AzimuthScale::normalized(*request.azimuth + 180)
                                           : *request.azimuth;
-            const auto direct = scale.mechanical(bearing);
-            const int target = !m_shortestPath && direct ? *direct
-                : scale.mechanicalBearing(bearing, m_shortestPath ? m_azimuth : 0);
+            const int target = scale.mechanicalTarget(bearing, m_azimuth, m_shortestPath);
             const QString command = request.elevation
                 ? QStringLiteral("W%1 %2").arg(target, 3, 10, QLatin1Char('0'))
                       .arg(*request.elevation, 3, 10, QLatin1Char('0'))

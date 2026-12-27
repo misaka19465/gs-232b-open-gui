@@ -61,6 +61,17 @@ public:
         return first;
     }
 
+    /** @brief 按最短路径开关转换方位：开启时取距当前位置最近的解，关闭时优先直接可达的连续角度，否则取首个等价解。 */
+    int mechanicalTarget(qint64 bearing, int current, bool shortestPath) const
+    {
+        if (!shortestPath) {
+            if (const auto direct = mechanical(bearing))
+                return *direct;
+            return mechanicalBearing(bearing, 0);
+        }
+        return mechanicalBearing(bearing, current);
+    }
+
 private:
     int m_offset;
 };

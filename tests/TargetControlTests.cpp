@@ -212,6 +212,7 @@ void TargetControlTests::presetTargetRequiresStationGrid()
 
 void TargetControlTests::requestedBearingUsesCompensationAndNearestReachablePosition()
 {
+    QVERIFY(AppSettings().setShortestPathEnabled(true));
     QVERIFY(AppSettings().setAzimuthOffset(0));
     ControlPanel panel;
     panel.setCommandEnabled(true);
@@ -221,6 +222,11 @@ void TargetControlTests::requestedBearingUsesCompensationAndNearestReachablePosi
     panel.requestAzimuthBearing(10);
     QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M370"));
 
+    panel.setShortestPathEnabled(false);
+    panel.requestAzimuthBearing(10);
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M010"));
+
+    panel.setShortestPathEnabled(true);
     panel.setAzimuthOffset(30);
     panel.requestAzimuthBearing(10);
     QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M340"));

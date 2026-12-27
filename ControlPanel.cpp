@@ -65,9 +65,7 @@ ControlPanel::ControlPanel(QWidget *parent) : QWidget(parent)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(10);
     connect(m_compass, &Compass::mapError, this, &ControlPanel::mapError);
-    connect(m_compass, &Compass::angleRequested, this, [this](int angle) {
-        requestAzimuth(m_azimuthScale.mechanicalBearing(angle, m_azimuthValue));
-    });
+    connect(m_compass, &Compass::angleRequested, this, &ControlPanel::requestAzimuthBearing);
     auto *azimuthControls = new QWidget(controls);
     azimuthControls->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     auto *azimuthColumn = new QVBoxLayout(azimuthControls);
@@ -316,7 +314,7 @@ void ControlPanel::submitAzimuthInput()
         emit inputError(error);
         return;
     }
-    requestAzimuth(m_azimuthScale.mechanicalBearing(*bearing, m_azimuthValue));
+    requestAzimuthBearing(*bearing);
 }
 
 std::optional<int> ControlPanel::resolveTargetBearing(const QString &text, QString &error) const
@@ -479,7 +477,8 @@ void ControlPanel::updateWindStatus()
 
 void ControlPanel::requestAzimuthBearing(int bearing)
 {
-    requestAzimuth(m_azimuthScale.mechanicalBearing(bearing, m_azimuthValue));
+    const int normalized = AzimuthScale::normalized(bearing);
+    requestAzimuth(m_azimuthScale.mechanicalTarget(normalized, m_azimuthValue, m_shortestPathEnabled));
 }
 
 bool ControlPanel::requestTarget(const QString &target)
@@ -496,7 +495,7 @@ bool ControlPanel::requestTarget(const QString &target)
         return false;
     }
 
-    requestAzimuth(m_azimuthScale.mechanicalBearing(*bearing, m_azimuthValue));
+    requestAzimuthBearing(*bearing);
     return true;
 }
 

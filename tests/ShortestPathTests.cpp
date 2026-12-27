@@ -46,6 +46,7 @@ private slots:
     void elevationKeepsMechanicalPosition();
     void unsupportedElevationCancelsPendingCommands();
     void disabledPreferenceRestoresContinuousTravel();
+    void disabledShortestPathAppliesToAllControlPanelOperations();
 
 private:
     QTemporaryDir m_directory;
@@ -251,6 +252,78 @@ void ShortestPathTests::disabledPreferenceRestoresContinuousTravel()
     QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M405"));
     QTest::keyClick(edit(panel, QStringLiteral("azimuthInput"), QStringLiteral("451")), Qt::Key_Return);
     QVERIFY(commands.isEmpty());
+}
+
+void ShortestPathTests::disabledShortestPathAppliesToAllControlPanelOperations()
+{
+    QVERIFY(AppSettings().setShortestPathEnabled(false));
+    QVERIFY(AppSettings().setAzimuthOffset(0));
+    QVERIFY(AppSettings().setPresetAngle(AppSettings::Axis::Azimuth, 0, 405));
+    ControlPanel panel;
+    panel.setStationGrid(QStringLiteral("PM95AA"));
+    panel.setCommandEnabled(true);
+    panel.setPosition(350, 20);
+    panel.show();
+    QSignalSpy commands(&panel, &ControlPanel::commandRequested);
+    auto *compass = panel.findChild<Compass *>();
+    auto *presetButton = panel.findChild<QPushButton *>(QStringLiteral("azimuthPreset0"));
+    auto *presetEditor = panel.findChild<QLineEdit *>(QStringLiteral("azimuthPresetEditor0"));
+
+    // Compass click does not wrap across north into overlap when shortest path is disabled.
+    compass->angleRequested(10);
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M010"));
+
+    // Grid / callsign input does not wrap across north when shortest path is disabled.
+    QTest::keyClick(edit(panel, QStringLiteral("azimuthInput"), QStringLiteral("FN31")), Qt::Key_Return);
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M023"));
+    QTest::keyClick(edit(panel, QStringLiteral("azimuthInput"), QStringLiteral("JA")), Qt::Key_Return);
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M011"));
+
+    // Wind protection (requestAzimuthBearing) and HamAlert (requestTarget) honor disabled shortest path.
+    panel.requestAzimuthBearing(10);
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M010"));
+    QVERIFY(panel.requestTarget(QStringLiteral("JA1ABC")));
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M011"));
+
+    // Editing an overlap preset with a target stores the direct continuous angle, not 371.
+    presetButton->customContextMenuRequested(QPoint());
+    presetEditor->setText(QStringLiteral("JA"));
+    QTest::keyClick(presetEditor, Qt::Key_Return);
+    QCOMPARE(AppSettings().presetAngle(AppSettings::Axis::Azimuth, 0), 11);
+    QVERIFY(commands.isEmpty());
+    presetButton->click();
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M011"));
+
+    // With negative offset, direct continuous targets remain independent of current mechanical angle.
+    panel.setAzimuthOffset(-30);
+    panel.setPosition(450, 20);
+    compass->angleRequested(60);
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M090"));
+    panel.requestAzimuthBearing(10);
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M040"));
+    QVERIFY(panel.requestTarget(QStringLiteral("JA1ABC")));
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M041"));
+
+    // With positive offset where bearing < offset, fall back to the only reachable equivalent position.
+    panel.setAzimuthOffset(30);
+    panel.setPosition(450, 20);
+    compass->angleRequested(10);
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M340"));
+    compass->angleRequested(60);
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M030"));
+
+    // Re-enabling shortest path restores overlap selection for all paths.
+    panel.setAzimuthOffset(0);
+    panel.setShortestPathEnabled(true);
+    panel.setPosition(350, 20);
+    compass->angleRequested(10);
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M370"));
+    QTest::keyClick(edit(panel, QStringLiteral("azimuthInput"), QStringLiteral("JA")), Qt::Key_Return);
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M371"));
+    panel.requestAzimuthBearing(10);
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M370"));
+    QVERIFY(panel.requestTarget(QStringLiteral("JA1ABC")));
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M371"));
 }
 
 void ShortestPathTests::unsupportedElevationCancelsPendingCommands()

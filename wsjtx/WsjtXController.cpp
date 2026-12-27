@@ -178,8 +178,6 @@ void WsjtXController::processSelectedTarget(const QString &callsign, const QStri
         ? AzimuthScale::normalized(result.solution->roundedDegrees() + 180)
         : result.solution->roundedDegrees();
     const AzimuthScale scale(m_offset);
-    const auto direct = scale.mechanical(bearing);
-    const int mechanicalTarget = !m_shortestPath && direct
-        ? *direct : scale.mechanicalBearing(bearing, m_shortestPath ? m_position : 0);
+    const int mechanicalTarget = scale.mechanicalTarget(bearing, m_position, m_shortestPath);
     emit commandRequested(QStringLiteral("M%1").arg(mechanicalTarget, 3, 10, QLatin1Char('0')));
 }

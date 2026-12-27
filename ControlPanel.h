@@ -81,7 +81,7 @@ public:
     void setWindProtectionEnabled(bool enabled);
     /** @brief 更新风向来源标注并清除前一个来源的读数。 */
     void setWindWeatherProvider(WindWeather::Provider provider);
-    /** @brief 按圆周方位选择最近可达行程并请求定位。 */
+    /** @brief 按圆周方位及当前最短路径设置选择可达行程并请求定位。 */
     void requestAzimuthBearing(int bearing);
     /** @brief 按当前方位目标或实测方位合成双轴命令，调用方须提供 0–180°。 */
     void requestElevation(int angle);

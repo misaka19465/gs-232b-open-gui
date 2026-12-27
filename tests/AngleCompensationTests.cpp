@@ -199,14 +199,12 @@ void AngleCompensationTests::compassAndCallsignTargets()
     panel.show();
     QSignalSpy commands(&panel, &ControlPanel::commandRequested);
     auto *compass = panel.findChild<Compass *>();
-    for (const auto &entry : {qMakePair(0, 0), qMakePair(450, 360)}) {
-        panel.setPosition(entry.first, 20);
+    for (const int current : {0, 450}) {
+        panel.setPosition(current, 20);
         compass->angleRequested(330);
-        QCOMPARE(commands.takeFirst().first().toString(),
-                 QStringLiteral("M%1").arg(entry.second, 3, 10, QLatin1Char('0')));
+        QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M360"));
         QTest::keyClick(edit(panel, QStringLiteral("azimuthInput"), QStringLiteral("JA")), Qt::Key_Return);
-        QCOMPARE(commands.takeFirst().first().toString(),
-                 entry.first == 0 ? QStringLiteral("M041") : QStringLiteral("M401"));
+        QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M041"));
     }
     panel.setAzimuthOffset(30);
     panel.setPosition(0, 20);

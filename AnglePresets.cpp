@@ -208,7 +208,8 @@ void AnglePresets::submitEditing()
     } else if (!numeric && m_axis == AppSettings::Axis::Azimuth && m_targetResolver) {
         const TargetInputResult result = m_targetResolver(text);
         if (result.bearing && *result.bearing >= 0 && *result.bearing < 360)
-            mechanical = AzimuthScale(m_offset).mechanicalBearing(*result.bearing, m_presets[index].angle);
+            mechanical = AzimuthScale(m_offset).mechanicalTarget(*result.bearing, m_presets[index].angle,
+                                                                 m_shortestPathEnabled);
         else
             error = result.error.isEmpty() ? tr("Unknown target. Enter a 4, 6 or 8 character grid, callsign or DXCC prefix.")
                                            : result.error;

@@ -125,17 +125,10 @@ int N1mm::mechanicalTarget(const Command &command, int current, int localOffset,
     const AzimuthScale scale(localOffset);
     // NOTE: 先约减外部偏移，防止极端有限浮点数在整数换算时溢出；保留 goazi 的连续行程。
     const double heading = command.azimuth - std::fmod(command.offset, 360.0);
-    const auto targetFor = [&](double bearing) {
-        const qint64 rounded = qRound64(bearing);
-        if (!shortestPath) {
-            if (const auto direct = scale.mechanical(rounded))
-                return *direct;
-        }
-        return scale.mechanicalBearing(rounded, shortestPath ? current : 0);
-    };
-    const int target = targetFor(heading);
+    const int target = scale.mechanicalTarget(qRound64(heading), current, shortestPath);
     if (!command.bidirectional)
         return target;
-    const int reverse = targetFor(heading + 180);
+    const int reverseHeading = AzimuthScale::normalized(qRound64(heading + 180.0));
+    const int reverse = scale.mechanicalTarget(reverseHeading, current, shortestPath);
     return qAbs(reverse - current) < qAbs(target - current) ? reverse : target;
 }

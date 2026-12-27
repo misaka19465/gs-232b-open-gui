@@ -294,7 +294,7 @@ void MotionControlTests::longPathOnlyChangesGeographicTargets_data()
     QTest::newRow("callsign-offset") << QStringLiteral("JA") << 30 << true << QStringLiteral("M341") << QStringLiteral("M161");
     QTest::newRow("grid") << QStringLiteral("FN31") << 0 << true << QStringLiteral("M383") << QStringLiteral("M203");
     QTest::newRow("grid-overlap") << QStringLiteral("PM95AA12") << 0 << true << QStringLiteral("M246") << QStringLiteral("M426");
-    QTest::newRow("grid-no-shortest") << QStringLiteral("FN31") << 0 << false << QStringLiteral("M383") << QStringLiteral("M203");
+    QTest::newRow("grid-no-shortest") << QStringLiteral("FN31") << 0 << false << QStringLiteral("M023") << QStringLiteral("M203");
 }
 
 void MotionControlTests::longPathOnlyChangesGeographicTargets()
