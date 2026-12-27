@@ -153,6 +153,7 @@ set(GUI_SOURCES
     MainWindowWsjtX.cpp
     MainWindowHamAlert.cpp
     MainWindowRotorModel.cpp
+    MainWindowSpeed.cpp
     MainWindow.h
     NetworkAddresses.cpp
     NetworkAddresses.h

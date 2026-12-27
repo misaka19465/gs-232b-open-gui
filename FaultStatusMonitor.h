@@ -52,6 +52,8 @@ public:
     bool handleResponse(const QJsonObject &response);
     /** @brief 在已知故障且允许操作时发送清除，重复点击不会重复发送。 */
     void clearFault();
+    /** @brief 按需刷新同一运动状态快照；查询、清除或校准期间不重复排队。 */
+    void requestStatus();
 
     /** @return 当前控制连接是否允许故障操作。 */
     bool isEnabled() const { return m_enabled; }
@@ -65,6 +67,8 @@ public:
     Fault fault() const { return m_fault; }
     /** @return bit0 方位、bit1 俯仰；零表示非特定轴故障。 */
     int axisMask() const { return m_axisMask; }
+    /** @return 设备确认的方位速度档位 1–4；未知、非预设速度或旧固件返回 0。 */
+    int azimuthSpeedLevel() const { return m_azimuthSpeedLevel; }
 
 signals:
     /** @brief 宿主须通过当前控制连接发送，不得另取控制权或自动停机。 */
@@ -75,7 +79,6 @@ signals:
     void clearFinished(FaultStatusMonitor::ClearResult result);
 
 private:
-    void requestStatus();
     void scheduleStatus();
 
     QTimer m_pollTimer;
@@ -85,4 +88,5 @@ private:
     bool m_paused = false;
     Fault m_fault = Fault::Unknown;
     int m_axisMask = 0;
+    int m_azimuthSpeedLevel = 0;
 };

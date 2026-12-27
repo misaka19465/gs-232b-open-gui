@@ -23,9 +23,11 @@
 #include "ControlPanel.h"
 #include "MainWindow.h"
 
+#include <QAction>
 #include <QComboBox>
 #include <QFile>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPointer>
 #include <QRadioButton>
 #include <QSettings>
@@ -50,6 +52,7 @@ private slots:
     void cleanup();
     void websocketJogStopsBeforeDisconnectAndDoesNotResume();
     void elevationUsesAzimuthTargetOrCurrentSessionFeedback();
+    void speedSelectionFollowsDevice();
 #ifdef Q_OS_UNIX
     void serialJogStopReachesDeviceBeforeClosing_data();
     void serialJogStopReachesDeviceBeforeClosing();
@@ -61,6 +64,62 @@ private:
     MainWindow *m_window = nullptr;
     ConnectionDialog *m_connection = nullptr;
 };
+
+void MotionConnectionTests::speedSelectionFollowsDevice()
+{
+    QWebSocketServer server(QStringLiteral("speed-test"), QWebSocketServer::NonSecureMode);
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    QPointer<QWebSocket> peer;
+    QStringList commands;
+    connect(&server, &QWebSocketServer::newConnection, &server, [&] {
+        peer = server.nextPendingConnection();
+        peer->setParent(&server);
+        connect(peer, &QWebSocket::textMessageReceived, &server,
+                [&](const QString &message) { commands.append(message); });
+    });
+    m_window->findChild<QRadioButton *>(QStringLiteral("networkMode"))->setChecked(true);
+    m_window->findChild<QLineEdit *>(QStringLiteral("websocketAddress"))
+        ->setText(QStringLiteral("ws://127.0.0.1:%1").arg(server.serverPort()));
+    m_connection->connectRequested();
+    QTRY_VERIFY(peer && m_connection->isConnected());
+    QTRY_VERIFY(commands.contains(QStringLiteral("!MOTION STATUS\r")));
+    auto *speed2 = m_window->findChild<QAction *>(QStringLiteral("speed2"));
+    auto *speed4 = m_window->findChild<QAction *>(QStringLiteral("speed4"));
+    QVERIFY(!m_window->findChild<QAction *>(QStringLiteral("readAzimuthSpeed")));
+    const QString status = QStringLiteral(
+        "!{\"cmd\":\"MOTION STATUS\",\"ok\":true,\"data\":{\"fault\":{\"code\":0},"
+        "\"azimuth_speed_level\":2,\"speed_permille\":0}}\r\n");
+    auto *transport = m_window->findChild<Communication::Transport *>();
+    QSignalSpy received(transport, &Communication::Transport::bytesReceived);
+    peer->sendTextMessage(status.left(status.size() / 2));
+    QTRY_COMPARE(received.size(), 1);
+    QVERIFY(!speed2->isChecked());
+    peer->sendTextMessage(status.mid(status.size() / 2));
+    QTRY_VERIFY(speed2->isChecked());
+    QVERIFY(!speed4->isChecked());
+    const int queries = commands.count(QStringLiteral("!MOTION STATUS\r"));
+    speed4->trigger();
+    QVERIFY(speed2->isChecked());
+    QVERIFY(!speed4->isChecked());
+    QTRY_VERIFY(commands.contains(QStringLiteral("X4\r")));
+    QTRY_COMPARE(commands.count(QStringLiteral("!MOTION STATUS\r")), queries + 1);
+    QVERIFY(commands.indexOf(QStringLiteral("X4\r")) < commands.lastIndexOf(QStringLiteral("!MOTION STATUS\r")));
+    peer->sendTextMessage(QStringLiteral("?>\r\n") + status);
+    QTRY_COMPARE(received.size(), 3);
+    QVERIFY(speed2->isChecked());
+    peer->sendTextMessage(QString(status).replace(QStringLiteral("\"azimuth_speed_level\":2"),
+                                                 QStringLiteral("\"azimuth_speed_level\":4")));
+    QTRY_VERIFY(speed4->isChecked());
+    QVERIFY(!speed2->isChecked());
+    QCOMPARE(commands.count(QStringLiteral("X4\r")), 1);
+    m_connection->disconnectRequested();
+    QTRY_VERIFY(!m_connection->isConnected());
+    QVERIFY(!speed2->isChecked());
+    QVERIFY(!speed4->isChecked());
+    QVERIFY(!m_window->findChild<QMenu *>(QStringLiteral("azimuthSpeedMenu"))->isEnabled());
+    transport->bytesReceived(status.toUtf8());
+    QVERIFY(!speed2->isChecked());
+}
 
 void MotionConnectionTests::init()
 {

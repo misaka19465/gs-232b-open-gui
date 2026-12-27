@@ -31,6 +31,7 @@
 #include <optional>
 
 class QAction;
+class QActionGroup;
 class CalibrationDialog;
 class ConnectionDialog;
 class ConsolePanel;
@@ -81,6 +82,8 @@ private:
     void saveWindowSize(bool warnOnFailure);
     void openConnectionDialog();
     void createMenus();
+    void createSpeedMenu(QMenu *settings);
+    void updateAzimuthSpeed();
     void createViewMenu();
     /** @brief 应用窗口置顶标志，保留可见性和最大化等窗口状态。 */
     void setAlwaysOnTop(bool enabled);
@@ -149,6 +152,7 @@ private:
     ControlPanel *m_control;
     ConsolePanel *m_console;
     QMenu *m_speedMenu;
+    QActionGroup *m_speedActions;
     RotorModelDialog *m_rotorModelDialog;
     QPointer<ManagementKeyDialog> m_rotorModelAuthDialog;
     QPointer<CalibrationDialog> m_calibrationDialog;

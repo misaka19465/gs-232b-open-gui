@@ -423,20 +423,7 @@ void MainWindow::createMenus()
                                  tr("Could not save application settings."));
     });
     settings->addSeparator();
-    m_speedMenu = settings->addMenu(tr("Azimuth speed"));
-    m_speedMenu->setObjectName(QStringLiteral("azimuthSpeedMenu"));
-    auto *speeds = new QActionGroup(m_speedMenu);
-    speeds->setExclusive(true);
-    for (int speed = 1; speed <= 4; ++speed) {
-        const QString command = QStringLiteral("X%1").arg(speed);
-        auto *action = m_speedMenu->addAction(command);
-        action->setObjectName(QStringLiteral("speed%1").arg(speed));
-        action->setCheckable(true);
-        speeds->addAction(action);
-        connect(action, &QAction::triggered, this, [this, command] {
-            sendControlCommand(command);
-        });
-    }
+    createSpeedMenu(settings);
     m_rotorModelAction = settings->addAction(
         tr("Rotor model..."), this, &MainWindow::openRotorModel);
     m_rotorModelAction->setObjectName(QStringLiteral("rotorModelAction"));

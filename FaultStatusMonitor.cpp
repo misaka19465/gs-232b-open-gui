@@ -82,6 +82,7 @@ FaultStatusMonitor::FaultStatusMonitor(QObject *parent) : QObject(parent)
     connect(&m_pollTimer, &QTimer::timeout, this, &FaultStatusMonitor::requestStatus);
     connect(&m_statusTimeout, &QTimer::timeout, this, [this] {
         m_fault = Fault::Unknown;
+        m_azimuthSpeedLevel = 0;
         emit stateChanged();
         scheduleStatus();
     });
@@ -105,6 +106,7 @@ void FaultStatusMonitor::setEnabled(bool enabled)
     m_clearTimeout.stop();
     m_fault = Fault::Unknown;
     m_axisMask = 0;
+    m_azimuthSpeedLevel = 0;
     emit stateChanged();
     if (enabled)
         requestStatus();
@@ -163,8 +165,14 @@ bool FaultStatusMonitor::handleResponse(const QJsonObject &response)
 
     if (command == QStringLiteral("MOTION STATUS")) {
         m_statusTimeout.stop();
-        const auto fault = response.value(QStringLiteral("data")).toObject()
-                               .value(QStringLiteral("fault")).toObject();
+        const auto data = response.value(QStringLiteral("data")).toObject();
+        const auto fault = data.value(QStringLiteral("fault")).toObject();
+        const auto speed = data.value(QStringLiteral("azimuth_speed_level"));
+        const int level = speed.toInt();
+        // NOTE: 输出 PWM 会因停机或减速变化，只接受固件明确报告的所选档位。
+        m_azimuthSpeedLevel = response.value(QStringLiteral("ok")).toBool() &&
+                                     speed.isDouble() && speed.toDouble() == level &&
+                                     level >= 1 && level <= 4 ? level : 0;
         m_fault = response.value(QStringLiteral("ok")).toBool()
                       ? decodeFault(fault.value(QStringLiteral("code"))) : Fault::Unknown;
         m_axisMask = fault.value(QStringLiteral("axis_mask")).toInt();

@@ -44,7 +44,56 @@ private slots:
     void clearFailures_data();
     void clearFailures();
     void pauseAndDisconnectCancelOperations();
+    void readsSelectedSpeedWithoutInferringOutput();
 };
+
+void FaultStatusMonitorTests::readsSelectedSpeedWithoutInferringOutput()
+{
+    FaultStatusMonitor monitor;
+    QSignalSpy commands(&monitor, &FaultStatusMonitor::commandRequested);
+    monitor.requestStatus();
+    QVERIFY(commands.isEmpty());
+    monitor.setEnabled(true);
+    monitor.requestStatus();
+    QCOMPARE(commands.size(), 1);
+    for (int level = 1; level <= 4; ++level) {
+        auto response = statusResponse(0);
+        auto data = response.value("data").toObject();
+        data.insert("azimuth_speed_level", level);
+        data.insert("speed_permille", 0);
+        response.insert("data", data);
+        monitor.handleResponse(response);
+        QCOMPARE(monitor.azimuthSpeedLevel(), level);
+    }
+    const QList<QJsonValue> unknown = {QJsonValue(), "2", true, 0, -1, 5, 1.5, 4294967296.0};
+    for (const auto &level : unknown) {
+        auto response = statusResponse(0);
+        auto data = response.value("data").toObject();
+        data.insert("azimuth_speed_level", level);
+        data.insert("speed_permille", 500);
+        response.insert("data", data);
+        monitor.handleResponse(response);
+        QCOMPARE(monitor.azimuthSpeedLevel(), 0);
+    }
+    auto response = statusResponse(0);
+    auto data = response.value("data").toObject();
+    data.insert("azimuth_speed_level", 3);
+    response.insert("data", data);
+    monitor.handleResponse(response);
+    QCOMPARE(monitor.azimuthSpeedLevel(), 3);
+    monitor.handleResponse(statusResponse(0));
+    QCOMPARE(monitor.azimuthSpeedLevel(), 0);
+    monitor.handleResponse(response);
+    response.insert("ok", false);
+    monitor.handleResponse(response);
+    QCOMPARE(monitor.azimuthSpeedLevel(), 0);
+    response.insert("ok", true);
+    monitor.handleResponse(response);
+    monitor.setEnabled(false);
+    QCOMPARE(monitor.azimuthSpeedLevel(), 0);
+    monitor.handleResponse(response);
+    QCOMPARE(monitor.azimuthSpeedLevel(), 0);
+}
 
 void FaultStatusMonitorTests::decodesFirmwareFaults()
 {
