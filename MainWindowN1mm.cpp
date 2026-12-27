@@ -47,6 +47,7 @@ void MainWindow::createN1mmMenu(QMenu *bridge)
             !m_control->trackingEnabled())
             return;
         m_control->cancelPendingMotion();
+        resetWindProtectionIdleTimer();
         sendControlCommand(command);
     });
     connect(m_n1mm, &N1mmController::errorOccurred, this, [this](const QString &message) {

@@ -21,6 +21,7 @@
 #include "MotionButtons.h"
 
 #include <QRegularExpression>
+#include <QSlider>
 #include <QTimer>
 
 void ControlPanel::setupMotionButtons()
@@ -106,4 +107,10 @@ void ControlPanel::cancelPendingMotion()
     m_elevationCommandTimer->stop();
     m_azimuthMotion->cancelMotion();
     m_elevationMotion->cancelMotion();
+}
+
+bool ControlPanel::motionActive() const
+{
+    return m_azimuthMotion->isActive() || m_elevationMotion->isActive() ||
+           m_slider->isSliderDown() || m_elevationCommandTimer->isActive();
 }

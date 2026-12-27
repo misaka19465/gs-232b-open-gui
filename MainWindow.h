@@ -100,6 +100,10 @@ private:
     void updateConnectionState();
     /** @brief 同步设备读数；仅收到仰角时传入 std::nullopt，校准保留原始角度。 */
     void setDevicePosition(std::optional<int> azimuth, int elevation);
+    /** @brief 按连接、抗风模式和校准状态重新开始或停止空闲自动抗风计时。 */
+    void resetWindProtectionIdleTimer();
+    /** @brief 空闲超时后切换到抗风模式。 */
+    void enableWindProtectionOnIdle();
     void openTransport();
     void closeTransport();
     void setupVirtualSerial();
@@ -110,6 +114,7 @@ private:
     void startApProvisioning();
     void openStationGrid();
     void openWindWeatherSettings();
+    void openWindProtectionIdleTimeout();
     void openWindDirectionOffset();
     void openAzimuthOffset();
     void openAntennaGain();
@@ -197,6 +202,7 @@ private:
     qint64 m_pendingNetworkRevision = -1;
     qint64 m_pendingNetworkTrial = -1;
     QString m_pendingCalibrationCommand;
+    bool m_calibrationConfirmationPending = false;
     QString m_pendingManagementPassword;
     QString m_pendingManagementResponseCommand;
     bool m_managementAuthenticated = false;
@@ -211,6 +217,8 @@ private:
     QTimer *m_wifiTrialPollTimer;
     QTimer *m_calibrationTimeoutTimer;
     QTimer *m_rotorModelTimeoutTimer;
+    QTimer *m_windProtectionIdleTimer;
+    int m_windProtectionIdleMinutes = 0;
     int m_wifiTrialPollCount = 0;
     QSize m_persistedWindowSize;
     bool m_windowSizeRestored = false;

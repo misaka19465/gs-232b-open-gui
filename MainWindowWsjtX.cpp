@@ -49,6 +49,7 @@ void MainWindow::createWsjtXMenu(QMenu *bridge)
             !m_control->trackingEnabled())
             return;
         m_control->cancelPendingMotion();
+        resetWindProtectionIdleTimer();
         sendControlCommand(command);
     });
     connect(m_wsjtX, &WsjtXController::errorOccurred, this, [this](const QString &message) {

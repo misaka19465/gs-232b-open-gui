@@ -42,6 +42,7 @@ const QString StationGridKey = QStringLiteral("station/grid");
 const QString AzimuthOffsetKey = QStringLiteral("rotor/azimuthOffset");
 const QString ShortestPathEnabledKey = QStringLiteral("rotor/shortestPathEnabled");
 const QString WindProtectionEnabledKey = QStringLiteral("rotor/windProtectionEnabled");
+const QString WindProtectionIdleMinutesKey = QStringLiteral("rotor/windProtectionIdleMinutes");
 const QString WindDirectionOffsetKey = QStringLiteral("rotor/windDirectionOffset");
 const QString QWeatherApiHostKey = QStringLiteral("weather/qweatherApiHost");
 const QString QWeatherApiKeyKey = QStringLiteral("weather/qweatherApiKey");
@@ -256,6 +257,21 @@ bool AppSettings::windProtectionEnabled() const
 bool AppSettings::setWindProtectionEnabled(bool enabled)
 {
     return storeValue(WindProtectionEnabledKey, enabled);
+}
+
+int AppSettings::windProtectionIdleMinutes() const
+{
+    bool ok = false;
+    const int minutes = m_settings.value(WindProtectionIdleMinutesKey).toString().toInt(&ok);
+    return ok && minutes >= 0 && minutes <= maximumWindProtectionIdleMinutes()
+        ? minutes
+        : 0;
+}
+
+bool AppSettings::setWindProtectionIdleMinutes(int minutes)
+{
+    return minutes >= 0 && minutes <= maximumWindProtectionIdleMinutes() &&
+           storeValue(WindProtectionIdleMinutesKey, minutes);
 }
 
 int AppSettings::windDirectionOffset() const

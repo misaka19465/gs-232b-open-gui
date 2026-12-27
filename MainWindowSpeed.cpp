@@ -40,6 +40,7 @@ void MainWindow::createSpeedMenu(QMenu *settings)
         connect(action, &QAction::triggered, this, [this, command] {
             // NOTE: 点击仅提交请求；控制权冲突或故障可能拒绝写入，勾选以回读为准。
             updateAzimuthSpeed();
+            resetWindProtectionIdleTimer();
             sendControlCommand(command);
             m_faultStatus->requestStatus();
         });

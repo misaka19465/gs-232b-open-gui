@@ -36,6 +36,7 @@
 #include "StationGridDialog.h"
 #include "WifiProvisioningDialog.h"
 #include "weather/WindDirectionOffsetDialog.h"
+#include "weather/WindProtectionIdleDialog.h"
 #include "weather/WindWeatherSettingsDialog.h"
 #include "weather/WindProtectionController.h"
 #include "virtual_serial/VirtualSerialBridge.h"
@@ -127,6 +128,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_windProtection->setDirectionOffset(weatherSettings.windDirectionOffset());
     m_windProtection->setAzimuthOffset(weatherSettings.azimuthOffset());
     m_windProtection->setEnabled(m_control->windProtectionEnabled());
+    m_windProtectionIdleMinutes = weatherSettings.windProtectionIdleMinutes();
+    m_windProtectionIdleTimer = new QTimer(this);
+    m_windProtectionIdleTimer->setObjectName(QStringLiteral("windProtectionIdleTimer"));
+    m_windProtectionIdleTimer->setSingleShot(true);
+    connect(m_windProtectionIdleTimer, &QTimer::timeout, this,
+            &MainWindow::enableWindProtectionOnIdle);
     m_positionPollTimer = new QTimer(this);
     m_positionPollTimer->setInterval(1000);
     m_wifiTrialPollTimer = new QTimer(this);
@@ -155,6 +162,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
                                  tr("Could not save application settings."));
         m_windProtection->setEnabled(enabled);
         updateBridgeState();
+        resetWindProtectionIdleTimer();
     });
     connect(m_windProtection, &WindProtectionController::targetBearingRequested,
             m_control, &ControlPanel::requestAzimuthBearing);
@@ -235,10 +243,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
             });
     connect(m_console, &ConsolePanel::commandRequested, this,
             [this](const QString &command) {
+                resetWindProtectionIdleTimer();
                 sendControlCommand(command);
             });
     connect(m_control, &ControlPanel::commandRequested,
-            this, [this](const QString &command) { sendControlCommand(command); });
+            this, [this](const QString &command) {
+                resetWindProtectionIdleTimer();
+                sendControlCommand(command);
+            });
     connect(m_faultStatus, &FaultStatusMonitor::commandRequested,
             this, [this](const QString &command) { sendControlCommand(command); });
     connect(m_positionPollTimer, &QTimer::timeout, this, [this] {
@@ -406,6 +418,9 @@ void MainWindow::createMenus()
     auto *windWeatherSettingsAction = settings->addAction(
         tr("Wind data source..."), this, &MainWindow::openWindWeatherSettings);
     windWeatherSettingsAction->setObjectName(QStringLiteral("windWeatherSettingsAction"));
+    auto *windProtectionIdleAction = settings->addAction(
+        tr("Auto wind protection..."), this, &MainWindow::openWindProtectionIdleTimeout);
+    windProtectionIdleAction->setObjectName(QStringLiteral("windProtectionIdleAction"));
     auto *windDirectionOffsetAction = settings->addAction(
         tr("Wind direction offset..."), this, &MainWindow::openWindDirectionOffset);
     windDirectionOffsetAction->setObjectName(QStringLiteral("windDirectionOffsetAction"));
@@ -499,6 +514,54 @@ void MainWindow::openWindWeatherSettings()
         updateBridgeState();
     });
     dialog->open();
+}
+
+void MainWindow::openWindProtectionIdleTimeout()
+{
+    auto *dialog = new WindProtectionIdleDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &QDialog::accepted, this, [this] {
+        m_windProtectionIdleMinutes = AppSettings().windProtectionIdleMinutes();
+        resetWindProtectionIdleTimer();
+    });
+    dialog->open();
+}
+
+void MainWindow::resetWindProtectionIdleTimer()
+{
+    const bool active = m_windProtectionIdleTimer &&
+                        m_windProtectionIdleMinutes > 0 &&
+                        m_transport->isOpen() && m_connection->isConnected() &&
+                        !m_connection->isVirtualComEnabled() &&
+                        !m_calibrationConfirmationPending &&
+                        m_pendingCalibrationCommand.isEmpty() &&
+                        !m_control->windProtectionEnabled();
+    if (!active) {
+        if (m_windProtectionIdleTimer)
+            m_windProtectionIdleTimer->stop();
+        return;
+    }
+    m_windProtectionIdleTimer->start(m_windProtectionIdleMinutes * 60 * 1000);
+}
+
+void MainWindow::enableWindProtectionOnIdle()
+{
+    if (m_windProtectionIdleMinutes <= 0 ||
+        !m_transport->isOpen() || !m_connection->isConnected() ||
+        m_connection->isVirtualComEnabled() ||
+        m_calibrationConfirmationPending ||
+        !m_pendingCalibrationCommand.isEmpty() ||
+        m_control->windProtectionEnabled())
+        return;
+    if (m_control->motionActive()) {
+        resetWindProtectionIdleTimer();
+        return;
+    }
+    statusBar()->showMessage(
+        tr("No rotor operation for %1 minutes; switched to wind protection.")
+            .arg(m_windProtectionIdleMinutes),
+        15000);
+    m_control->setWindProtectionEnabled(true);
 }
 
 void MainWindow::openWindDirectionOffset()

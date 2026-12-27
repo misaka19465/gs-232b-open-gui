@@ -54,6 +54,7 @@ void MainWindow::createGridTrackerMenu(QMenu *bridge)
             [this, canPosition](const QString &command) {
         if (canPosition()) {
             m_control->cancelPendingMotion();
+            resetWindProtectionIdleTimer();
             sendControlCommand(command);
         }
     });

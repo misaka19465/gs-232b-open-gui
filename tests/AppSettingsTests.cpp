@@ -58,6 +58,7 @@ private slots:
     void persistsHamAlertPreferencesAndCredentials();
     void rejectsInvalidHamAlertCredentials();
     void persistsWindProtectionPreferencesAndCredentials();
+    void persistsWindProtectionIdleMinutes();
     void legacyQWeatherCredentialsSelectQWeather();
     void invalidWindProtectionPreferencesUseDefaults();
     void validatesAndPersistsStationGrid_data();
@@ -87,6 +88,7 @@ void AppSettingsTests::defaultsDoNotWrite()
     QCOMPARE(settings.azimuthOffset(), 0);
     QVERIFY(settings.shortestPathEnabled());
     QVERIFY(!settings.windProtectionEnabled());
+    QCOMPARE(settings.windProtectionIdleMinutes(), 0);
     QCOMPARE(settings.windDirectionOffset(), 90);
     QVERIFY(!settings.windWeatherTermsAccepted());
     QVERIFY(settings.qWeatherApiHost().isEmpty());
@@ -704,6 +706,27 @@ void AppSettingsTests::persistsWindProtectionPreferencesAndCredentials()
     QVERIFY(AppSettings(fileName).qWeatherApiKey().isEmpty());
 }
 
+void AppSettingsTests::persistsWindProtectionIdleMinutes()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString fileName = directory.filePath(QStringLiteral("settings.ini"));
+    AppSettings settings(fileName);
+    QCOMPARE(settings.windProtectionIdleMinutes(), 0);
+    QVERIFY(settings.setWindProtectionIdleMinutes(15));
+    QCOMPARE(AppSettings(fileName).windProtectionIdleMinutes(), 15);
+    QVERIFY(settings.setWindProtectionIdleMinutes(AppSettings::maximumWindProtectionIdleMinutes()));
+    QCOMPARE(AppSettings(fileName).windProtectionIdleMinutes(),
+             AppSettings::maximumWindProtectionIdleMinutes());
+    QVERIFY(!settings.setWindProtectionIdleMinutes(-1));
+    QVERIFY(!settings.setWindProtectionIdleMinutes(
+        AppSettings::maximumWindProtectionIdleMinutes() + 1));
+    QCOMPARE(AppSettings(fileName).windProtectionIdleMinutes(),
+             AppSettings::maximumWindProtectionIdleMinutes());
+    QVERIFY(settings.setWindProtectionIdleMinutes(0));
+    QCOMPARE(AppSettings(fileName).windProtectionIdleMinutes(), 0);
+}
+
 void AppSettingsTests::legacyQWeatherCredentialsSelectQWeather()
 {
     QTemporaryDir directory;
@@ -726,6 +749,7 @@ void AppSettingsTests::invalidWindProtectionPreferencesUseDefaults()
     const QString fileName = directory.filePath(QStringLiteral("settings.ini"));
     const QByteArray content(
         "[rotor]\nwindProtectionEnabled=invalid\nwindDirectionOffset=360\n"
+        "windProtectionIdleMinutes=invalid\n"
         "[weather]\nqweatherApiHost=https://abcxyz.qweatherapi.com\nqweatherApiKey=key\n");
     {
         QFile file(fileName);
@@ -735,6 +759,7 @@ void AppSettingsTests::invalidWindProtectionPreferencesUseDefaults()
 
     const AppSettings settings(fileName);
     QVERIFY(!settings.windProtectionEnabled());
+    QCOMPARE(settings.windProtectionIdleMinutes(), 0);
     QCOMPARE(settings.windDirectionOffset(), 90);
     QVERIFY(settings.qWeatherApiHost().isEmpty());
     QCOMPARE(settings.qWeatherApiKey(), QStringLiteral("key"));
@@ -765,6 +790,7 @@ void AppSettingsTests::reportsStorageFailure()
     QVERIFY(!settings.setN1mmRotorName(QStringLiteral("Tower A")));
     QVERIFY(!settings.setStationGrid(QStringLiteral("PM95AA")));
     QVERIFY(!settings.setWindProtectionEnabled(true));
+    QVERIFY(!settings.setWindProtectionIdleMinutes(15));
     QVERIFY(!settings.setWindDirectionOffset(90));
     QVERIFY(!settings.setQWeatherCredentials(QStringLiteral("abcxyz.qweatherapi.com"),
                                              QStringLiteral("dedicated-test-key")));

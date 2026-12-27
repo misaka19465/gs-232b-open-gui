@@ -31,6 +31,8 @@ class MotionButtons final : public QWidget
 public:
     /** @brief 横排使用左右旋转图标，竖排使用升降图标。 */
     explicit MotionButtons(Qt::Orientation orientation, QWidget *parent = nullptr);
+    /** @return 当前是否有一个方向按钮处于按住状态。 */
+    bool isActive() const { return m_activeButton != nullptr; }
     /** @brief 取消当前按住状态，正在点动时发出一次 motionStopped；不再响应旧按键的松开。 */
     void cancelMotion();
 

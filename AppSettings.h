@@ -101,6 +101,12 @@ public:
     bool windProtectionEnabled() const;
     /** @return 立即同步抗风模式到存储是否成功。 */
     bool setWindProtectionEnabled(bool enabled);
+    /** @brief 返回空闲自动抗风计时支持的最大分钟数，保证毫秒间隔不超过 QTimer 的 int 范围。 */
+    static constexpr int maximumWindProtectionIdleMinutes() { return 35791; }
+    /** @brief 读取旋转器空闲多少分钟后自动开启抗风模式；0 表示禁用，缺失或无效时返回 0。 */
+    int windProtectionIdleMinutes() const;
+    /** @return 分钟数在 0 到上限内且立即同步到存储成功时返回 true。 */
+    bool setWindProtectionIdleMinutes(int minutes);
     /** @brief 读取相对风向的天线方位偏移，范围为 0–359°，默认 90°。 */
     int windDirectionOffset() const;
     /** @return 偏移合法且立即同步到存储成功时返回 true。 */

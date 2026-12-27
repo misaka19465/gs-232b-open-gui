@@ -32,6 +32,7 @@ class Compass;
 class QLabel;
 class QLineEdit;
 class MotionButtons;
+class QRadioButton;
 class QSlider;
 class QTimer;
 class QWidget;
@@ -52,6 +53,8 @@ public:
     void setCommandEnabled(bool enabled);
     /** @brief 取消待发滑条命令并停止正在点动的轴；定位、停止或断开前调用。 */
     void cancelPendingMotion();
+    /** @return 方向按钮是否正被按住，或仰角滑条是否正在拖动或等待防抖发送。 */
+    bool motionActive() const;
     /** @return 是否允许桥接应用控制设备；手动模式仍保留位置反馈。 */
     bool trackingEnabled() const { return m_trackingEnabled; }
     /** @return 本地网格/DXCC 及 GridTracker 目标是否使用长径；直接角度及实测值不变。 */
@@ -74,6 +77,8 @@ public:
     void setAntennaGain(double gain);
     /** @brief 显示最近一次成功获取的气象风向。 */
     void setWindDirection(int direction);
+    /** @brief 切换抗风模式单选状态；关闭时回到手动模式。 */
+    void setWindProtectionEnabled(bool enabled);
     /** @brief 更新风向来源标注并清除前一个来源的读数。 */
     void setWindWeatherProvider(WindWeather::Provider provider);
     /** @brief 按圆周方位选择最近可达行程并请求定位。 */
@@ -121,6 +126,8 @@ private:
     QLabel *m_azimuth;
     QLabel *m_elevation;
     QLabel *m_windStatus;
+    QRadioButton *m_manualMode;
+    QRadioButton *m_windProtectionMode;
     QLineEdit *m_azimuthInput;
     QLineEdit *m_elevationInput;
     QSlider *m_slider;

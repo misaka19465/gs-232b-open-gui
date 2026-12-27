@@ -69,6 +69,7 @@ void MainWindow::updateCalibrationState()
     const bool controlEnabled = enabled && m_pendingCalibrationCommand.isEmpty();
     m_control->setCommandEnabled(controlEnabled);
     m_windProtection->setConnected(controlEnabled);
+    resetWindProtectionIdleTimer();
     m_calibrationAction->setEnabled(enabled);
     if (m_calibrationDialog)
         m_calibrationDialog->setCommandEnabled(enabled && m_pendingCalibrationCommand.isEmpty());
@@ -86,9 +87,12 @@ void MainWindow::updateCalibrationPosition()
 void MainWindow::requestCalibration(const QString &command, const QString &question)
 {
     if (!m_transport->isOpen() || !m_connection->isConnected() ||
-        m_connection->isVirtualComEnabled() || !m_pendingCalibrationCommand.isEmpty())
+        m_connection->isVirtualComEnabled() || m_calibrationConfirmationPending ||
+        !m_pendingCalibrationCommand.isEmpty())
         return;
-    // NOTE: 确认弹窗也暂停外部定位，避免用户确认零点前被桥接或延迟滑条命令转离。
+    // NOTE: 确认弹窗也暂停外部定位和空闲自动抗风，避免用户确认零点前被桥接、延迟滑条或自动抗风转离。
+    m_calibrationConfirmationPending = true;
+    resetWindProtectionIdleTimer();
     m_n1mm->setControlAvailable(false);
     m_gridTracker->setControlAvailable(false);
     m_wsjtX->setControlAvailable(false);
@@ -97,6 +101,7 @@ void MainWindow::requestCalibration(const QString &command, const QString &quest
     const auto answer = QMessageBox::question(
         promptParent, tr("Calibration confirmation"), question,
         QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Ok);
+    m_calibrationConfirmationPending = false;
     // NOTE: 确认期间可能断线或切换透传模式，发送前重新检查设备状态。
     if (answer == QMessageBox::Ok && m_transport->isOpen() &&
         m_connection->isConnected() && !m_connection->isVirtualComEnabled()) {
@@ -109,5 +114,6 @@ void MainWindow::requestCalibration(const QString &command, const QString &quest
         sendControlCommand(command);
     } else {
         updateBridgeState();
+        resetWindProtectionIdleTimer();
     }
 }

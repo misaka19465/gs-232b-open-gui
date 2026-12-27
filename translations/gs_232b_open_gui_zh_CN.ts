@@ -280,6 +280,33 @@
         </message>
     </context>
     <context>
+        <name>WindProtectionIdleDialog</name>
+        <message>
+            <source>Auto wind protection</source>
+            <translation>自动抗风</translation>
+        </message>
+        <message>
+            <source>Minutes without rotor operation (0 disables)</source>
+            <translation>无旋转器操作的分钟数（0 为禁用）</translation>
+        </message>
+        <message>
+            <source> min</source>
+            <translation> 分钟</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>保存</translation>
+        </message>
+        <message>
+            <source>Could not save the wind protection idle timeout.</source>
+            <translation>无法保存抗风空闲超时时间。</translation>
+        </message>
+    </context>
+    <context>
         <name>WindWeatherSettingsDialog</name>
         <message>
             <source>Wind data source</source>
@@ -601,6 +628,14 @@
         <message>
             <source>Wind direction offset...</source>
             <translation>风向偏移角…</translation>
+        </message>
+        <message>
+            <source>Auto wind protection...</source>
+            <translation>自动抗风…</translation>
+        </message>
+        <message>
+            <source>No rotor operation for %1 minutes; switched to wind protection.</source>
+            <translation>已 %1 分钟未操作旋转器，已切换到抗风模式。</translation>
         </message>
         <message>
             <source>Settings</source>

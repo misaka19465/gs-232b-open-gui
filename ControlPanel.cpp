@@ -79,6 +79,7 @@ ControlPanel::ControlPanel(QWidget *parent) : QWidget(parent)
     manual->setObjectName(QStringLiteral("manualMode"));
     manual->setToolTip(tr("Ignore control commands from bridge apps and continue reporting measured positions."));
     manual->setChecked(true);
+    m_manualMode = manual;
     auto *tracking = new QRadioButton(tr("Tracking"), mode);
     tracking->setObjectName(QStringLiteral("trackingMode"));
     tracking->setToolTip(tr("Allow bridge apps to control the rotator."));
@@ -88,6 +89,7 @@ ControlPanel::ControlPanel(QWidget *parent) : QWidget(parent)
     auto *windMode = new QRadioButton(tr("Wind protection"), mode);
     windMode->setObjectName(QStringLiteral("windProtectionMode"));
     windMode->setChecked(m_windProtectionEnabled);
+    m_windProtectionMode = windMode;
     windMode->setToolTip(
         tr("Automatically point the antenna using the configured wind direction offset."));
     auto *longPath = new QCheckBox(tr("LP"), mode);
@@ -119,6 +121,7 @@ ControlPanel::ControlPanel(QWidget *parent) : QWidget(parent)
     updateWindStatus();
     modeLayout->addWidget(m_windStatus, 2, 0, 1, 2);
     connect(windMode, &QRadioButton::toggled, this, [this](bool enabled) {
+        cancelPendingMotion();
         m_windProtectionEnabled = enabled;
         emit windProtectionEnabledChanged(enabled);
     });
@@ -432,6 +435,15 @@ void ControlPanel::setWindDirection(int direction)
 {
     m_windDirection = direction >= 0 ? AzimuthScale::normalized(direction) : -1;
     updateWindStatus();
+}
+
+void ControlPanel::setWindProtectionEnabled(bool enabled)
+{
+    if (!enabled && m_windProtectionMode->isChecked()) {
+        m_manualMode->setChecked(true);
+        return;
+    }
+    m_windProtectionMode->setChecked(enabled);
 }
 
 void ControlPanel::setWindWeatherProvider(WindWeather::Provider provider)

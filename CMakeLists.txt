@@ -194,6 +194,8 @@ set(GUI_SOURCES
     PasswordChangeDialog.h
     weather/WindDirectionOffsetDialog.cpp
     weather/WindDirectionOffsetDialog.h
+    weather/WindProtectionIdleDialog.cpp
+    weather/WindProtectionIdleDialog.h
     weather/WindWeatherSettingsDialog.cpp
     weather/WindWeatherSettingsDialog.h
     NetworkPortConfigDialog.cpp
@@ -391,6 +393,15 @@ if(BUILD_TESTING)
         gs232b_wind_protection gs232b_hamalert)
     add_test(NAME motion_connection_tests COMMAND motion_connection_tests)
     set_tests_properties(motion_connection_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(wind_protection_idle_tests tests/WindProtectionIdleTests.cpp ${GUI_SOURCES})
+    target_link_libraries(wind_protection_idle_tests PRIVATE
+        Qt5::Widgets Qt5::Network Qt5::Pdf Qt5::SerialPort Qt5::WebSockets Qt5::Test
+        gs232b_virtual_serial gs232b_targeting gs232b_n1mm gs232b_gridtracker gs232b_wsjtx
+        gs232b_wind_protection gs232b_hamalert)
+    add_test(NAME wind_protection_idle_tests COMMAND wind_protection_idle_tests)
+    set_tests_properties(wind_protection_idle_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(command_log_tests
         tests/CommandLogTests.cpp
