@@ -20,6 +20,7 @@
 #include "AppSettings.h"
 #include "MaidenheadLocator.h"
 #include "n1mm/N1mmProtocol.h"
+#include "targeting/TargetBearing.h"
 
 #include <QRegularExpression>
 
@@ -500,6 +501,41 @@ bool AppSettings::setPresetAngle(Axis axis, int index, int angle)
         return false;
 
     return storeValue(presetKey(axis, index), angle);
+}
+
+QString AppSettings::presetTarget(Axis axis, int index) const
+{
+    if (axis != Axis::Azimuth || index < 0 || index >= presetCount(axis))
+        return {};
+
+    const QString stored = m_settings.value(presetKey(axis, index)).toString().trimmed();
+    if (stored.isEmpty())
+        return {};
+    bool numeric = false;
+    stored.toLongLong(&numeric);
+    if (numeric)
+        return {};
+    const auto resolved = TargetBearing::resolve(stored);
+    return resolved ? resolved->input : QString();
+}
+
+bool AppSettings::setPresetTarget(Axis axis, int index, const QString &target)
+{
+    if (axis != Axis::Azimuth || index < 0 || index >= presetCount(axis))
+        return false;
+
+    const QString trimmed = target.trimmed();
+    if (trimmed.isEmpty())
+        return false;
+    bool numeric = false;
+    trimmed.toLongLong(&numeric);
+    if (numeric)
+        return false;
+    const auto resolved = TargetBearing::resolve(trimmed);
+    if (!resolved)
+        return false;
+
+    return storeValue(presetKey(axis, index), resolved->input);
 }
 
 bool AppSettings::storeValue(const QString &key, const QVariant &value)

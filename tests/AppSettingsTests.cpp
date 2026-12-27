@@ -42,6 +42,8 @@ private slots:
     void invalidConnectionPreferencesUseDefaults();
     void readsExistingPresets();
     void persistsPresetBoundaries();
+    void persistsPresetTargets();
+    void rejectsInvalidPresetTargets();
     void invalidValuesUseDefaults_data();
     void invalidValuesUseDefaults();
     void rejectsInvalidPresetWrites();
@@ -104,10 +106,14 @@ void AppSettingsTests::defaultsDoNotWrite()
     const std::array<int, 6> elevation{0, 25, 50, 75, 100, 125};
     QCOMPARE(AppSettings::presetCount(AppSettings::Axis::Azimuth), int(azimuth.size()));
     QCOMPARE(AppSettings::presetCount(AppSettings::Axis::Elevation), int(elevation.size()));
-    for (int index = 0; index < int(azimuth.size()); ++index)
+    for (int index = 0; index < int(azimuth.size()); ++index) {
         QCOMPARE(settings.presetAngle(AppSettings::Axis::Azimuth, index), azimuth[index]);
-    for (int index = 0; index < int(elevation.size()); ++index)
+        QVERIFY(settings.presetTarget(AppSettings::Axis::Azimuth, index).isEmpty());
+    }
+    for (int index = 0; index < int(elevation.size()); ++index) {
         QCOMPARE(settings.presetAngle(AppSettings::Axis::Elevation, index), elevation[index]);
+        QVERIFY(settings.presetTarget(AppSettings::Axis::Elevation, index).isEmpty());
+    }
     QVERIFY(!QFile::exists(fileName));
 }
 
@@ -305,6 +311,73 @@ void AppSettingsTests::persistsPresetBoundaries()
     }
 }
 
+void AppSettingsTests::persistsPresetTargets()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString fileName = directory.filePath(QStringLiteral("settings.ini"));
+    {
+        AppSettings settings(fileName);
+        QVERIFY(settings.setPresetTarget(AppSettings::Axis::Azimuth, 0, QStringLiteral(" fn31 ")));
+        QVERIFY(settings.setPresetTarget(AppSettings::Axis::Azimuth, 1, QStringLiteral("pm95aa12")));
+        QVERIFY(settings.setPresetTarget(AppSettings::Axis::Azimuth, 2, QStringLiteral("ja1abc")));
+        QVERIFY(settings.setPresetTarget(AppSettings::Axis::Azimuth, 3, QStringLiteral("JA")));
+        QVERIFY(settings.setPresetTarget(AppSettings::Axis::Azimuth, 4, QStringLiteral("ea8/k1abc/p")));
+        QVERIFY(settings.setPresetAngle(AppSettings::Axis::Azimuth, 5, 180));
+    }
+
+    AppSettings reopened(fileName);
+    QCOMPARE(reopened.presetTarget(AppSettings::Axis::Azimuth, 0), QStringLiteral("FN31"));
+    QCOMPARE(reopened.presetTarget(AppSettings::Axis::Azimuth, 1), QStringLiteral("PM95AA12"));
+    QCOMPARE(reopened.presetTarget(AppSettings::Axis::Azimuth, 2), QStringLiteral("JA1ABC"));
+    QCOMPARE(reopened.presetTarget(AppSettings::Axis::Azimuth, 3), QStringLiteral("JA"));
+    QCOMPARE(reopened.presetTarget(AppSettings::Axis::Azimuth, 4), QStringLiteral("EA8/K1ABC/P"));
+    QVERIFY(reopened.presetTarget(AppSettings::Axis::Azimuth, 5).isEmpty());
+    QCOMPARE(reopened.presetAngle(AppSettings::Axis::Azimuth, 5), 180);
+
+    // Overwriting a target preset with a numeric angle clears the target.
+    QVERIFY(reopened.setPresetAngle(AppSettings::Axis::Azimuth, 0, 120));
+    AppSettings afterOverwrite(fileName);
+    QVERIFY(afterOverwrite.presetTarget(AppSettings::Axis::Azimuth, 0).isEmpty());
+    QCOMPARE(afterOverwrite.presetAngle(AppSettings::Axis::Azimuth, 0), 120);
+}
+
+void AppSettingsTests::rejectsInvalidPresetTargets()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString fileName = directory.filePath(QStringLiteral("settings.ini"));
+    AppSettings settings(fileName);
+    QVERIFY(!settings.setPresetTarget(AppSettings::Axis::Azimuth, -1, QStringLiteral("JA")));
+    QVERIFY(!settings.setPresetTarget(AppSettings::Axis::Azimuth,
+                                      AppSettings::presetCount(AppSettings::Axis::Azimuth),
+                                      QStringLiteral("JA")));
+    QVERIFY(!settings.setPresetTarget(AppSettings::Axis::Elevation, 0, QStringLiteral("JA")));
+    for (const QString &invalid : {QString(), QStringLiteral("   "), QStringLiteral("123"),
+                                   QStringLiteral("-30"), QStringLiteral("Q1ABC"),
+                                   QStringLiteral("JA1ABC/MM"), QStringLiteral("garbage")}) {
+        QVERIFY2(!settings.setPresetTarget(AppSettings::Axis::Azimuth, 0, invalid),
+                 qPrintable(invalid));
+    }
+    QVERIFY(!QFile::exists(fileName));
+
+    // Elevation keys manually containing a target string remain ignored.
+    const QByteArray content("[General]\nelevationPreset0=FN31\nazimuthPreset1=Q1ABC\n");
+    {
+        QFile file(fileName);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(content), content.size());
+    }
+    AppSettings loaded(fileName);
+    QVERIFY(loaded.presetTarget(AppSettings::Axis::Elevation, 0).isEmpty());
+    QCOMPARE(loaded.presetAngle(AppSettings::Axis::Elevation, 0), 0);
+    QVERIFY(loaded.presetTarget(AppSettings::Axis::Azimuth, 1).isEmpty());
+    QCOMPARE(loaded.presetAngle(AppSettings::Axis::Azimuth, 1), 45);
+    QFile file(fileName);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), content);
+}
+
 void AppSettingsTests::invalidValuesUseDefaults_data()
 {
     QTest::addColumn<QByteArray>("azimuth");
@@ -342,7 +415,9 @@ void AppSettingsTests::invalidValuesUseDefaults()
     }
     AppSettings settings(fileName);
     QCOMPARE(settings.presetAngle(AppSettings::Axis::Azimuth, 1), 45);
+    QVERIFY(settings.presetTarget(AppSettings::Axis::Azimuth, 1).isEmpty());
     QCOMPARE(settings.presetAngle(AppSettings::Axis::Elevation, 1), 25);
+    QVERIFY(settings.presetTarget(AppSettings::Axis::Elevation, 1).isEmpty());
     QCOMPARE(settings.consoleVisible(), visible);
     QCOMPARE(settings.alwaysOnTop(), visible);
     QCOMPARE(settings.greatCircleMapEnabled(), visible);
@@ -795,6 +870,7 @@ void AppSettingsTests::reportsStorageFailure()
     QVERIFY(!settings.setQWeatherCredentials(QStringLiteral("abcxyz.qweatherapi.com"),
                                              QStringLiteral("dedicated-test-key")));
     QVERIFY(!settings.setPresetAngle(AppSettings::Axis::Azimuth, 0, 90));
+    QVERIFY(!settings.setPresetTarget(AppSettings::Axis::Azimuth, 0, QStringLiteral("FN31")));
 }
 
 QTEST_GUILESS_MAIN(AppSettingsTests)

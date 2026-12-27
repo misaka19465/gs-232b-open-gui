@@ -279,10 +279,19 @@ void AngleCompensationTests::presetTargetsKeepCompensatedMechanicalPosition()
     button->customContextMenuRequested(QPoint());
     editor->setText(QStringLiteral("JA"));
     QTest::keyClick(editor, Qt::Key_Return);
-    QCOMPARE(AppSettings().presetAngle(AppSettings::Axis::Azimuth, 0), 401);
+    QCOMPARE(AppSettings().presetTarget(AppSettings::Axis::Azimuth, 0), QStringLiteral("JA"));
+    QCOMPARE(button->text(), QStringLiteral("JA"));
     QVERIFY(commands.isEmpty());
     button->click();
     QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M401"));
+
+    // Updating azimuth offset preserves the target preset and applies the new offset on click.
+    panel.setAzimuthOffset(30);
+    panel.setPosition(0, 20);
+    QCOMPARE(AppSettings().presetTarget(AppSettings::Axis::Azimuth, 0), QStringLiteral("JA"));
+    QCOMPARE(button->text(), QStringLiteral("JA"));
+    button->click();
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M341"));
 }
 
 void AngleCompensationTests::changingOffsetCancelsPendingInputAndMotion()

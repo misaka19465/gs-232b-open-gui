@@ -148,10 +148,6 @@ ControlPanel::ControlPanel(QWidget *parent) : QWidget(parent)
     auto *azimuthPresetGroup = new QGroupBox(tr("Presets"), controls);
     auto *azimuthPresetLayout = new QVBoxLayout(azimuthPresetGroup);
     m_azimuthPresets = new AnglePresets(AppSettings::Axis::Azimuth, azimuthPresetGroup);
-    m_azimuthPresets->setTargetResolver([this](const QString &text) {
-        QString error;
-        return AnglePresets::TargetInputResult{resolveTargetBearing(text, error), error};
-    });
     connect(m_azimuthPresets, &AnglePresets::inputRejected, this, &ControlPanel::inputError);
     azimuthPresetLayout->addWidget(m_azimuthPresets);
     layout->addWidget(azimuthPresetGroup, 1);
@@ -160,6 +156,17 @@ ControlPanel::ControlPanel(QWidget *parent) : QWidget(parent)
         requestAzimuth(m_shortestPathEnabled
                            ? m_azimuthScale.mechanicalBearing(m_azimuthScale.corrected(mechanical), m_azimuthValue)
                            : mechanical);
+    });
+    connect(m_azimuthPresets, &AnglePresets::targetRequested, this, [this](const QString &target) {
+        if (!m_commandEnabled)
+            return;
+        QString error;
+        const auto bearing = resolveTargetBearing(target, error);
+        if (!bearing) {
+            emit inputError(error);
+            return;
+        }
+        requestAzimuthBearing(*bearing);
     });
 
     m_elevationControls = new QWidget(controls);

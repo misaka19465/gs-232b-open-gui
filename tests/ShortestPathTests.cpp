@@ -285,11 +285,12 @@ void ShortestPathTests::disabledShortestPathAppliesToAllControlPanelOperations()
     QVERIFY(panel.requestTarget(QStringLiteral("JA1ABC")));
     QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M011"));
 
-    // Editing an overlap preset with a target stores the direct continuous angle, not 371.
+    // Editing an overlap preset with a target preserves the target and resolves directly on click.
     presetButton->customContextMenuRequested(QPoint());
     presetEditor->setText(QStringLiteral("JA"));
     QTest::keyClick(presetEditor, Qt::Key_Return);
-    QCOMPARE(AppSettings().presetAngle(AppSettings::Axis::Azimuth, 0), 11);
+    QCOMPARE(AppSettings().presetTarget(AppSettings::Axis::Azimuth, 0), QStringLiteral("JA"));
+    QCOMPARE(presetButton->text(), QStringLiteral("JA"));
     QVERIFY(commands.isEmpty());
     presetButton->click();
     QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M011"));
@@ -323,6 +324,8 @@ void ShortestPathTests::disabledShortestPathAppliesToAllControlPanelOperations()
     panel.requestAzimuthBearing(10);
     QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M370"));
     QVERIFY(panel.requestTarget(QStringLiteral("JA1ABC")));
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M371"));
+    presetButton->click();
     QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M371"));
 }
 

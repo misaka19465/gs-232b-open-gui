@@ -167,28 +167,66 @@ void TargetControlTests::presetTargetsAreSavedWithoutMoving()
     QSignalSpy commands(&panel, &ControlPanel::commandRequested);
     auto *button = panel.findChild<QPushButton *>(QStringLiteral("azimuthPreset0"));
     auto *editor = panel.findChild<QLineEdit *>(QStringLiteral("azimuthPresetEditor0"));
+    auto *longPath = panel.findChild<QCheckBox *>(QStringLiteral("longPath"));
 
     button->customContextMenuRequested(QPoint());
-    editor->setText(QStringLiteral("FN31"));
+    editor->setText(QStringLiteral("fn31"));
     QTest::keyClick(editor, Qt::Key_Return);
-    QCOMPARE(AppSettings().presetAngle(AppSettings::Axis::Azimuth, 0), 23);
+    QCOMPARE(AppSettings().presetTarget(AppSettings::Axis::Azimuth, 0), QStringLiteral("FN31"));
+    QCOMPARE(button->text(), QStringLiteral("FN31"));
     QVERIFY(commands.isEmpty());
     button->click();
     QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M023"));
 
+    // Re-editing preserves the target string rather than a converted angle.
     button->customContextMenuRequested(QPoint());
+    QCOMPARE(editor->text(), QStringLiteral("FN31"));
     editor->setText(QStringLiteral("ja1abc"));
     QTest::keyClick(editor, Qt::Key_Return);
-    QCOMPARE(AppSettings().presetAngle(AppSettings::Axis::Azimuth, 0), 11);
-    QVERIFY(commands.isEmpty());
-    panel.findChild<QCheckBox *>(QStringLiteral("longPath"))->setChecked(true);
-    button->customContextMenuRequested(QPoint());
-    editor->setText(QStringLiteral("JA"));
-    QTest::keyClick(editor, Qt::Key_Return);
-    QCOMPARE(AppSettings().presetAngle(AppSettings::Axis::Azimuth, 0), 191);
+    QCOMPARE(AppSettings().presetTarget(AppSettings::Axis::Azimuth, 0), QStringLiteral("JA1ABC"));
+    QCOMPARE(button->text(), QStringLiteral("JA1ABC"));
     QVERIFY(commands.isEmpty());
     button->click();
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M011"));
+
+    // Toggling long path resolves the saved target at rotation time without altering the preset.
+    longPath->setChecked(true);
+    QCOMPARE(AppSettings().presetTarget(AppSettings::Axis::Azimuth, 0), QStringLiteral("JA1ABC"));
+    QCOMPARE(button->text(), QStringLiteral("JA1ABC"));
+    button->click();
     QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M191"));
+
+    // Updating the station grid takes effect on subsequent clicks of the saved target preset.
+    longPath->setChecked(false);
+    button->customContextMenuRequested(QPoint());
+    editor->setText(QStringLiteral("PM95AA"));
+    QTest::keyClick(editor, Qt::Key_Return);
+    QCOMPARE(AppSettings().presetTarget(AppSettings::Axis::Azimuth, 0), QStringLiteral("PM95AA"));
+    QCOMPARE(button->text(), QStringLiteral("PM95AA"));
+    QVERIFY(commands.isEmpty());
+    panel.setStationGrid(QStringLiteral("FN31"));
+    button->click();
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M335"));
+
+    // A reopened panel restores and displays the saved target preset directly.
+    ControlPanel restored;
+    restored.setStationGrid(QStringLiteral("FN31"));
+    restored.setCommandEnabled(true);
+    QSignalSpy restoredCommands(&restored, &ControlPanel::commandRequested);
+    auto *restoredButton = restored.findChild<QPushButton *>(QStringLiteral("azimuthPreset0"));
+    QCOMPARE(restoredButton->text(), QStringLiteral("PM95AA"));
+    restoredButton->click();
+    QCOMPARE(restoredCommands.takeFirst().first().toString(), QStringLiteral("M335"));
+
+    // Overwriting with a numeric angle restores direct-angle behavior unaffected by LP.
+    longPath->setChecked(true);
+    button->customContextMenuRequested(QPoint());
+    editor->setText(QStringLiteral("90"));
+    QTest::keyClick(editor, Qt::Key_Return);
+    QVERIFY(AppSettings().presetTarget(AppSettings::Axis::Azimuth, 0).isEmpty());
+    QCOMPARE(AppSettings().presetAngle(AppSettings::Axis::Azimuth, 0), 90);
+    button->click();
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M090"));
 }
 
 void TargetControlTests::presetTargetRequiresStationGrid()
@@ -201,13 +239,44 @@ void TargetControlTests::presetTargetRequiresStationGrid()
     QSignalSpy errors(&panel, &ControlPanel::inputError);
     auto *button = panel.findChild<QPushButton *>(QStringLiteral("azimuthPreset0"));
     auto *editor = panel.findChild<QLineEdit *>(QStringLiteral("azimuthPresetEditor0"));
+
+    // Invalid targets are still rejected at edit time.
     button->customContextMenuRequested(QPoint());
-    editor->setText(QStringLiteral("JA"));
+    editor->setText(QStringLiteral("Q1ABC"));
     QTest::keyClick(editor, Qt::Key_Return);
     QVERIFY(commands.isEmpty());
     QCOMPARE(errors.size(), 1);
+    errors.clear();
     QCOMPARE(AppSettings().presetAngle(AppSettings::Axis::Azimuth, 0), 45);
+    QVERIFY(AppSettings().presetTarget(AppSettings::Axis::Azimuth, 0).isEmpty());
     QVERIFY(editor->isVisible());
+
+    // Valid targets are saved and displayed directly even before setting a station grid.
+    editor->setText(QStringLiteral("JA"));
+    QTest::keyClick(editor, Qt::Key_Return);
+    QVERIFY(commands.isEmpty());
+    QVERIFY(errors.isEmpty());
+    QCOMPARE(AppSettings().presetTarget(AppSettings::Axis::Azimuth, 0), QStringLiteral("JA"));
+    QCOMPARE(button->text(), QStringLiteral("JA"));
+    QVERIFY(!editor->isVisible());
+
+    // Clicking while disconnected does not move or emit an error.
+    button->click();
+    QVERIFY(commands.isEmpty());
+    QVERIFY(errors.isEmpty());
+
+    // Clicking while connected without a station grid reports an error and does not move.
+    panel.setCommandEnabled(true);
+    button->click();
+    QVERIFY(commands.isEmpty());
+    QCOMPARE(errors.size(), 1);
+    errors.clear();
+
+    // Setting the station grid allows the preserved target preset to resolve and rotate.
+    panel.setStationGrid(QStringLiteral("PM95AA"));
+    button->click();
+    QVERIFY(errors.isEmpty());
+    QCOMPARE(commands.takeFirst().first().toString(), QStringLiteral("M011"));
 }
 
 void TargetControlTests::requestedBearingUsesCompensationAndNearestReachablePosition()

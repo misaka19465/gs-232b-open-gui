@@ -165,7 +165,7 @@ public:
     static bool isValidStationGrid(const QString &grid);
 
     /**
-     * @brief 读取角度预设；缺失或无效时返回该位置的默认角度。
+     * @brief 读取角度预设；缺失、为目标文本或无效时返回该位置的默认角度。
      * @param index 从 0 开始的预设位置；越界时返回 0。
      */
     int presetAngle(Axis axis, int index) const;
@@ -175,6 +175,17 @@ public:
      * @return 参数合法且立即同步到存储成功时返回 true；非法参数不写入。
      */
     bool setPresetAngle(Axis axis, int index, int angle);
+    /**
+     * @brief 读取方位预设保存的网格、呼号或 DXCC 前缀；数值预设、仰角、缺失或无效时返回空字符串。
+     * @param index 从 0 开始的预设位置；越界时返回空字符串。
+     */
+    QString presetTarget(Axis axis, int index) const;
+    /**
+     * @brief 为方位预设保存 4/6/8 位网格、呼号或 DXCC 前缀，自动去除首尾空白并转为大写。
+     * @param index 从 0 开始的预设位置，必须小于 presetCount(axis)。
+     * @return 轴为方位、目标有效且立即同步到存储成功时返回 true；非法参数不写入。
+     */
+    bool setPresetTarget(Axis axis, int index, const QString &target);
 
 private:
     bool storeValue(const QString &key, const QVariant &value);

@@ -19,6 +19,7 @@
 
 #include "AnglePresets.h"
 #include "AzimuthScale.h"
+#include "targeting/TargetBearing.h"
 
 #include <QApplication>
 #include <QFocusEvent>
@@ -30,8 +31,6 @@
 #include <QRegularExpression>
 #include <QStackedLayout>
 #include <QToolTip>
-
-#include <utility>
 
 AnglePresets::AnglePresets(AppSettings::Axis axis, QWidget *parent)
     : QWidget(parent), m_axis(axis)
@@ -61,9 +60,17 @@ AnglePresets::AnglePresets(AppSettings::Axis axis, QWidget *parent)
         editor->setAccessibleName(azimuth ? tr("Edit azimuth preset") : tr("Edit elevation preset"));
         stack->addWidget(button);
         stack->addWidget(editor);
-        m_presets.push_back({settings.presetAngle(axis, index), cell, button, editor, stack});
+        const QString target = settings.presetTarget(axis, index);
+        const std::optional<int> angle = target.isEmpty()
+                                             ? std::optional<int>(settings.presetAngle(axis, index))
+                                             : std::nullopt;
+        m_presets.push_back({angle, target, cell, button, editor, stack});
         connect(button, &QPushButton::clicked, this, [this, index] {
-            emit angleRequested(m_presets[index].angle);
+            const Preset &preset = m_presets[index];
+            if (!preset.target.isEmpty())
+                emit targetRequested(preset.target);
+            else if (preset.angle)
+                emit angleRequested(*preset.angle);
         });
         connect(button, &QPushButton::customContextMenuRequested, this,
                 [this, index] { beginEditing(index); });
@@ -77,13 +84,7 @@ AnglePresets::AnglePresets(AppSettings::Axis axis, QWidget *parent)
         grid->addWidget(cell, index / 2, index % 2);
         grid->setRowStretch(index / 2, 1);
     }
-    updateAngles();
-}
-
-void AnglePresets::setTargetResolver(TargetResolver resolver)
-{
-    cancelEditing();
-    m_targetResolver = std::move(resolver);
+    updatePresets();
 }
 
 void AnglePresets::setAzimuthOffset(int degrees)
@@ -92,7 +93,7 @@ void AnglePresets::setAzimuthOffset(int degrees)
         return;
     cancelEditing();
     m_offset = degrees;
-    updateAngles();
+    updatePresets();
 }
 
 QSize AnglePresets::sizeHint() const
@@ -106,7 +107,7 @@ void AnglePresets::setShortestPathEnabled(bool enabled)
         return;
     cancelEditing();
     m_shortestPathEnabled = enabled;
-    updateAngles();
+    updatePresets();
 }
 
 bool AnglePresets::eventFilter(QObject *watched, QEvent *event)
@@ -146,9 +147,13 @@ void AnglePresets::beginEditing(int index)
 {
     cancelEditing();
     Preset &preset = m_presets[index];
-    const qint64 corrected = qint64(preset.angle) + m_offset;
-    const qint64 displayed = m_shortestPathEnabled ? AzimuthScale::normalized(corrected) : corrected;
-    preset.editor->setText(QString::number(displayed));
+    if (!preset.target.isEmpty()) {
+        preset.editor->setText(preset.target);
+    } else {
+        const qint64 corrected = qint64(preset.angle.value_or(0)) + m_offset;
+        const qint64 displayed = m_shortestPathEnabled ? AzimuthScale::normalized(corrected) : corrected;
+        preset.editor->setText(QString::number(displayed));
+    }
     preset.editor->setToolTip(editingHint());
     preset.editor->setAccessibleDescription(editingHint());
     preset.stack->setCurrentWidget(preset.editor);
@@ -192,11 +197,13 @@ void AnglePresets::submitEditing()
         angle = AzimuthScale::normalized(angle);
 
     QString error;
-    int mechanical = 0;
+    std::optional<int> mechanical;
+    QString target;
     if (numeric && angle >= minimum && angle <= maximum) {
         if (m_axis == AppSettings::Axis::Azimuth) {
             mechanical = m_shortestPathEnabled
-                             ? AzimuthScale(m_offset).mechanicalBearing(angle, m_presets[index].angle)
+                             ? AzimuthScale(m_offset).mechanicalBearing(
+                                   angle, m_presets[index].angle.value_or(0))
                              : int(angle - m_offset);
         } else {
             mechanical = int(angle);
@@ -205,14 +212,11 @@ void AnglePresets::submitEditing()
         error = m_shortestPathEnabled
                     ? tr("Enter an integer angle.")
                     : tr("Enter an angle from %1 to %2°.").arg(minimum).arg(maximum);
-    } else if (!numeric && m_axis == AppSettings::Axis::Azimuth && m_targetResolver) {
-        const TargetInputResult result = m_targetResolver(text);
-        if (result.bearing && *result.bearing >= 0 && *result.bearing < 360)
-            mechanical = AzimuthScale(m_offset).mechanicalTarget(*result.bearing, m_presets[index].angle,
-                                                                 m_shortestPathEnabled);
+    } else if (!numeric && m_axis == AppSettings::Axis::Azimuth) {
+        if (const auto resolved = TargetBearing::resolve(text))
+            target = resolved->input;
         else
-            error = result.error.isEmpty() ? tr("Unknown target. Enter a 4, 6 or 8 character grid, callsign or DXCC prefix.")
-                                           : result.error;
+            error = tr("Unknown target. Enter a 4, 6 or 8 character grid, callsign or DXCC prefix.");
     } else {
         error = m_shortestPathEnabled
                     ? tr("Enter an integer angle.")
@@ -230,8 +234,12 @@ void AnglePresets::submitEditing()
 
     finishEditing();
     m_presets[index].angle = mechanical;
-    updateAngles();
-    if (!AppSettings().setPresetAngle(m_axis, index, mechanical))
+    m_presets[index].target = target;
+    updatePresets();
+    const bool saved = !target.isEmpty()
+                           ? AppSettings().setPresetTarget(m_axis, index, target)
+                           : AppSettings().setPresetAngle(m_axis, index, *mechanical);
+    if (!saved)
         QMessageBox::warning(this, tr("Application settings"),
                              tr("Could not save application settings."));
 }
@@ -241,7 +249,7 @@ QString AnglePresets::editingHint() const
     const qint64 minimum = m_shortestPathEnabled ? 0 : m_offset;
     const qint64 maximum = minimum + (m_axis == AppSettings::Axis::Azimuth
                                           ? AzimuthScale::Maximum : 180);
-    if (m_axis == AppSettings::Axis::Azimuth && m_targetResolver) {
+    if (m_axis == AppSettings::Axis::Azimuth) {
         if (m_shortestPathEnabled)
             return tr("Enter an integer angle, grid, callsign or prefix. Callsigns use DXCC coordinates. Press Enter to save or Esc to cancel.");
         return tr("Enter an angle (%1–%2°), grid, callsign or prefix. Callsigns use DXCC coordinates. Press Enter to save or Esc to cancel.")
@@ -251,19 +259,26 @@ QString AnglePresets::editingHint() const
         .arg(minimum).arg(maximum);
 }
 
-void AnglePresets::updateAngles()
+void AnglePresets::updatePresets()
 {
     const qint64 minimum = m_shortestPathEnabled ? 0 : m_offset;
     const qint64 maximum = minimum + (m_axis == AppSettings::Axis::Azimuth
                                           ? AzimuthScale::Maximum : 180);
     for (const Preset &preset : m_presets) {
-        const qint64 corrected = qint64(preset.angle) + m_offset;
-        preset.button->setText(QStringLiteral("%1").arg(
-            m_shortestPathEnabled ? qint64(AzimuthScale::normalized(corrected)) : corrected,
-            3, 10, QLatin1Char('0')));
+        QString label;
+        if (!preset.target.isEmpty()) {
+            label = preset.target;
+        } else {
+            const qint64 corrected = qint64(preset.angle.value_or(0)) + m_offset;
+            label = QStringLiteral("%1").arg(
+                m_shortestPathEnabled ? qint64(AzimuthScale::normalized(corrected)) : corrected,
+                3, 10, QLatin1Char('0'));
+        }
+        preset.button->setText(label);
         const auto metrics = preset.button->fontMetrics();
-        const int width = qMax(metrics.horizontalAdvance(QString::number(minimum)),
-                               metrics.horizontalAdvance(QString::number(maximum)));
+        const int angleWidth = qMax(metrics.horizontalAdvance(QString::number(minimum)),
+                                    metrics.horizontalAdvance(QString::number(maximum)));
+        const int width = qMax(angleWidth, metrics.horizontalAdvance(label));
         const int minimumWidth = qMax(width, metrics.horizontalAdvance(QStringLiteral("000"))) + 24;
         preset.cell->setMinimumWidth(minimumWidth);
         preset.button->setMinimumWidth(minimumWidth);

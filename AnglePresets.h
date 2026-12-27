@@ -24,7 +24,6 @@
 #include <QString>
 #include <QWidget>
 
-#include <functional>
 #include <optional>
 #include <vector>
 
@@ -32,34 +31,27 @@ class QPushButton;
 class QLineEdit;
 class QStackedLayout;
 
-/** @brief 按机械角度保存预设，按方位补偿及最短路径模式显示和编辑。 */
+/** @brief 角度预设按机械角度保存，方位网格/呼号/前缀原样保存并显示，点击旋转时再解析。 */
 class AnglePresets final : public QWidget
 {
     Q_OBJECT
 
 public:
-    /** @brief 目标解析结果；bearing 是未应用本站补偿的 0–359° 方位。 */
-    struct TargetInputResult {
-        std::optional<int> bearing;
-        QString error;
-    };
-    using TargetResolver = std::function<TargetInputResult(const QString &)>;
-
     /** @brief 载入指定轴的预设，离线时仍可编辑。 */
     explicit AnglePresets(AppSettings::Axis axis, QWidget *parent = nullptr);
-    /** @brief 为方位预设启用网格、呼号及前缀输入；结果是未经补偿的圆周方位。 */
-    void setTargetResolver(TargetResolver resolver);
-    /** @brief 更新方位补偿及编辑范围，不改写已保存的机械角度；仰角忽略此设置。 */
+    /** @brief 更新方位补偿及编辑范围，不改写已保存的预设；仰角忽略此设置。 */
     void setAzimuthOffset(int degrees);
-    /** @brief 切换方位预设的取模显示和编辑，不改写存储；仰角忽略此设置。 */
+    /** @brief 切换方位数字预设的取模显示和编辑，不改写存储；仰角忽略此设置。 */
     void setShortestPathEnabled(bool enabled);
-    /** @brief 优先采用能完整容纳角度的紧凑尺寸，仍允许布局拉伸按钮。 */
+    /** @brief 优先采用能完整容纳预设文本的紧凑尺寸，仍允许布局拉伸按钮。 */
     QSize sizeHint() const override;
 
 signals:
     /** @brief 请求转到预设的机械角度，调用方不得再次应用补偿。 */
     void angleRequested(int mechanicalAngle);
-    /** @brief 预设输入无效，未改写已保存角度。 */
+    /** @brief 请求转到保存的网格、呼号或 DXCC 前缀目标，由调用方按当前设置解析方位。 */
+    void targetRequested(const QString &target);
+    /** @brief 预设输入无效，未改写已保存预设。 */
     void inputRejected(const QString &message);
 
 protected:
@@ -71,10 +63,11 @@ private:
     void finishEditing();
     void submitEditing();
     QString editingHint() const;
-    void updateAngles();
+    void updatePresets();
 
     struct Preset {
-        int angle;
+        std::optional<int> angle;
+        QString target;
         QWidget *cell;
         QPushButton *button;
         QLineEdit *editor;
@@ -84,6 +77,5 @@ private:
     int m_offset = 0;
     bool m_shortestPathEnabled = false;
     int m_activeIndex = -1;
-    TargetResolver m_targetResolver;
     std::vector<Preset> m_presets;
 };
