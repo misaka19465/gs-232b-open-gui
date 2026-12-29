@@ -84,8 +84,12 @@ Transport::Transport(QObject *parent)
             this, &Transport::onWebSocketTextMessage);
     connect(m_webSocket, &QWebSocket::binaryMessageReceived,
             this, &Transport::onWebSocketBinaryMessage);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    connect(m_webSocket, &QWebSocket::errorOccurred, this, &Transport::onWebSocketError);
+#else
     connect(m_webSocket, qOverload<QAbstractSocket::SocketError>(&QWebSocket::error),
             this, &Transport::onWebSocketError);
+#endif
 }
 
 Transport::~Transport()

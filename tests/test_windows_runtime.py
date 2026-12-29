@@ -21,6 +21,7 @@ import contextlib
 import importlib.util
 import io
 import pathlib
+import struct
 import subprocess
 import sys
 import tempfile
@@ -121,6 +122,74 @@ class WindowsRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, patch.object(sys, "argv", ["verify", folder]):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(runtime.main(), 1)
+
+    @staticmethod
+    def build_pe32plus(machine: int, dll_names: list[str]) -> bytes:
+        pe_offset = 0x80
+        opt_header_size = 0xF0
+        section_rva = 0x1000
+        section_raw = 0x200
+
+        names_blob = bytearray()
+        name_rvas = []
+        descriptors_size = (len(dll_names) + 1) * 20
+        for name in dll_names:
+            name_rvas.append(section_rva + descriptors_size + len(names_blob))
+            names_blob.extend(name.encode("ascii") + b"\x00")
+
+        section_data = bytearray()
+        for rva in name_rvas:
+            section_data.extend(struct.pack("<IIIII", 0, 0, 0, rva, 0))
+        section_data.extend(b"\x00" * 20)
+        section_data.extend(names_blob)
+
+        buf = bytearray(section_raw + len(section_data))
+        buf[:2] = b"MZ"
+        struct.pack_into("<I", buf, 0x3C, pe_offset)
+        buf[pe_offset:pe_offset + 4] = b"PE\x00\x00"
+        coff = pe_offset + 4
+        struct.pack_into("<HHIIIHH", buf, coff, machine, 1, 0, 0, 0, opt_header_size, 0)
+        opt = coff + 20
+        struct.pack_into("<H", buf, opt, 0x20B)
+        struct.pack_into("<I", buf, opt + 108, 16)
+        if dll_names:
+            struct.pack_into("<II", buf, opt + 120, section_rva, descriptors_size)
+        sec = opt + opt_header_size
+        buf[sec:sec + 8] = b".idata\x00\x00"
+        struct.pack_into("<IIII", buf, sec + 8, len(section_data), section_rva, len(section_data), section_raw)
+        buf[section_raw:section_raw + len(section_data)] = section_data
+        return bytes(buf)
+
+    def test_pe_parser_reads_x64_and_arm64_imports(self):
+        with tempfile.TemporaryDirectory() as folder:
+            x64_exe = pathlib.Path(folder) / "app-x64.exe"
+            arm64_exe = pathlib.Path(folder) / "app-arm64.exe"
+            x64_exe.write_bytes(self.build_pe32plus(0x8664, ["VCRUNTIME140.dll", "UCRTBASE.DLL"]))
+            arm64_exe.write_bytes(self.build_pe32plus(0xAA64, ["MSVCP140.dll", "api-ms-win-crt-heap-l1-1-0.dll"]))
+            self.assertEqual(runtime.inspect_pe_imports(x64_exe, arch="x64"), {"vcruntime140.dll", "ucrtbase.dll"})
+            self.assertEqual(
+                runtime.inspect_pe_imports(arm64_exe, arch="arm64"),
+                {"msvcp140.dll", "api-ms-win-crt-heap-l1-1-0.dll"},
+            )
+            with self.assertRaises(ValueError):
+                runtime.inspect_pe_imports(x64_exe, arch="arm64")
+            with self.assertRaises(ValueError):
+                runtime.inspect_pe_imports(arm64_exe, arch="x64")
+
+    def test_qt6_arm64_package_requires_schannel_plugin(self):
+        with tempfile.TemporaryDirectory() as folder:
+            package = pathlib.Path(folder)
+            (package / "Qt6Network.dll").touch()
+            with patch.object(runtime, "inspect_imports", return_value=MSVC_UCRT), \
+                    contextlib.redirect_stdout(io.StringIO()), \
+                    self.assertRaises(ValueError):
+                runtime.verify_directory(package, arch="arm64", qt_major=6)
+            tls_dir = package / "tls"
+            tls_dir.mkdir()
+            (tls_dir / "qschannelbackend.dll").touch()
+            with patch.object(runtime, "inspect_imports", return_value=MSVC_UCRT), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                runtime.verify_directory(package, arch="arm64", qt_major=6)
 
 
 if __name__ == "__main__":
