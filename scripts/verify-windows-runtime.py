@@ -35,6 +35,19 @@ PE_MACHINES = {
 }
 
 
+def read_pe_machine(path: pathlib.Path) -> int:
+    """读取 PE 文件的 COFF Machine 字段。"""
+    data = path.read_bytes()
+    if len(data) < 0x40 or data[:2] != b"MZ":
+        raise ValueError(f"不是有效的 Windows PE：{path}")
+
+    pe_offset = struct.unpack_from("<I", data, 0x3C)[0]
+    if pe_offset + 24 > len(data) or data[pe_offset:pe_offset + 4] != b"PE\x00\x00":
+        raise ValueError(f"不是有效的 Windows PE：{path}")
+
+    return struct.unpack_from("<H", data, pe_offset + 4)[0]
+
+
 def inspect_pe_imports(path: pathlib.Path, arch: str = "x64") -> set[str]:
     """直接解析 PE32+ 头与导入表，避免依赖外部 objdump 并支持 x64/ARM64。"""
     expected_machine = PE_MACHINES.get(arch)
@@ -54,7 +67,7 @@ def inspect_pe_imports(path: pathlib.Path, arch: str = "x64") -> set[str]:
         "<HHIIIHH", data, coff_offset
     )
     if machine != expected_machine:
-        raise ValueError(f"不是 Windows {arch} PE：{path}")
+        raise ValueError(f"不是 Windows {arch} PE（machine=0x{machine:04X}）：{path}")
 
     opt_offset = coff_offset + 20
     sec_offset = opt_offset + opt_header_size

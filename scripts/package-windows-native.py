@@ -20,6 +20,7 @@
 
 import argparse
 import hashlib
+import importlib.util
 import os
 import pathlib
 import re
@@ -37,7 +38,21 @@ OPENSSL_VERSION = "1.1.1w"
 OPENSSL_URL = "https://wiki.overbyte.eu/arch/openssl-1.1.1w-win64.zip"
 OPENSSL_SHA256 = "89f22bcffe61279300c69a8b03a3c7ef9f5da179acb64f1b95e870217da0098c"
 OPENSSL_MEMBERS = ("libssl-1_1-x64.dll", "libcrypto-1_1-x64.dll", "LICENSE")
-REQUIRED_CRT_DLLS = ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
+REQUIRED_CRT_DLLS_BY_ARCH = {
+    "x64": ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"),
+    "arm64": ("msvcp140.dll", "vcruntime140.dll"),
+}
+
+
+def load_runtime_verifier(project_dir: pathlib.Path):
+    spec = importlib.util.spec_from_file_location(
+        "verify_windows_runtime",
+        project_dir / "scripts" / "verify-windows-runtime.py",
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def find_executable(build_dir: pathlib.Path) -> pathlib.Path:
@@ -85,14 +100,15 @@ def find_msvc_redist_dir(arch: str, explicit_dir: pathlib.Path | None) -> pathli
                     if path.is_dir()
                 )
 
+    required_dlls = REQUIRED_CRT_DLLS_BY_ARCH[arch]
     valid = [
         folder
         for folder in candidates
-        if all((folder / dll).is_file() for dll in REQUIRED_CRT_DLLS)
+        if all((folder / dll).is_file() for dll in required_dlls)
     ]
     if not valid:
         raise FileNotFoundError(
-            f"未找到 MSVC {arch} CRT 可再分发目录（需包含 {', '.join(REQUIRED_CRT_DLLS)}）。"
+            f"未找到 MSVC {arch} CRT 可再分发目录（需包含 {', '.join(required_dlls)}）。"
         )
     return max(valid, key=_crt_version_key).resolve()
 
@@ -202,9 +218,20 @@ def main() -> int:
         packaged_exe = package_dir / "gs_232b_open_gui.exe"
         shutil.copy2(exe_path, packaged_exe)
 
-        # NOTE: 仅部署所选 MSVC 的 Release 可再分发 CRT，禁止混入 Debug 或其他工具链 DLL。
+        # NOTE: 仅部署所选 MSVC 的 Release 可再分发 CRT，且仅保留与目标架构一致的 PE；
+        # NOTE: VS ARM64 可再分发目录可能包含 ARM64EC/x64 辅助 DLL（如 vcruntime140_1.dll）。
+        runtime_verifier = load_runtime_verifier(project_dir)
+        expected_machine = runtime_verifier.PE_MACHINES[args.arch]
+        skipped_crt_dlls: set[str] = set()
         for dll in sorted(redist_dir.glob("*.dll")):
             if re.fullmatch(r"(?:msvcp|vcruntime|concrt|vccorlib)\d+.*d\.dll", dll.name, re.IGNORECASE):
+                continue
+            machine = runtime_verifier.read_pe_machine(dll)
+            if machine != expected_machine:
+                print(
+                    f"跳过非 {args.arch} 的 CRT 辅助 DLL（machine=0x{machine:04X}）：{dll.name}"
+                )
+                skipped_crt_dlls.add(dll.name.lower())
                 continue
             shutil.copy2(dll, package_dir / dll.name)
 
@@ -289,6 +316,20 @@ def main() -> int:
                 break
 
         run_verify(project_dir, package_dir, args.arch, args.qt_major)
+
+        # NOTE: 确认所有已部署的纯目标架构二进制均未引用被跳过的非目标架构 CRT 辅助 DLL。
+        if skipped_crt_dlls:
+            for binary in sorted(
+                file
+                for file in package_dir.rglob("*")
+                if file.is_file() and file.suffix.lower() in (".exe", ".dll")
+            ):
+                imports = runtime_verifier.inspect_pe_imports(binary, arch=args.arch)
+                used_skipped = sorted(imports & skipped_crt_dlls)
+                if used_skipped:
+                    raise ValueError(
+                        f"{binary} 引用了非 {args.arch} 的 CRT DLL：{', '.join(used_skipped)}"
+                    )
 
         zip_base = output_dir / args.package_name
         archive_path = pathlib.Path(

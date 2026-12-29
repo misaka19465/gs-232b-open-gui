@@ -166,14 +166,16 @@ class WindowsRuntimeTests(unittest.TestCase):
             arm64_exe = pathlib.Path(folder) / "app-arm64.exe"
             x64_exe.write_bytes(self.build_pe32plus(0x8664, ["VCRUNTIME140.dll", "UCRTBASE.DLL"]))
             arm64_exe.write_bytes(self.build_pe32plus(0xAA64, ["MSVCP140.dll", "api-ms-win-crt-heap-l1-1-0.dll"]))
+            self.assertEqual(runtime.read_pe_machine(x64_exe), 0x8664)
+            self.assertEqual(runtime.read_pe_machine(arm64_exe), 0xAA64)
             self.assertEqual(runtime.inspect_pe_imports(x64_exe, arch="x64"), {"vcruntime140.dll", "ucrtbase.dll"})
             self.assertEqual(
                 runtime.inspect_pe_imports(arm64_exe, arch="arm64"),
                 {"msvcp140.dll", "api-ms-win-crt-heap-l1-1-0.dll"},
             )
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "0x8664"):
                 runtime.inspect_pe_imports(x64_exe, arch="arm64")
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "0xAA64"):
                 runtime.inspect_pe_imports(arm64_exe, arch="x64")
 
     def test_qt6_arm64_package_requires_schannel_plugin(self):
