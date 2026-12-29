@@ -88,7 +88,7 @@ jobs:
           if-no-files-found: error
 
   build-windows-arm64:
-    name: Build Windows ARM64 (Qt 6.8)
+    name: Build Windows ARM64 (Qt 6.10)
     runs-on: windows-11-arm
     defaults:
       run:
@@ -100,16 +100,19 @@ jobs:
       - name: Setup MSVC ARM64 environment
         run: ./scripts/setup-msvc-env.ps1 -Arch arm64
 
-      - name: Install Qt 6.8.3 (MSVC ARM64)
+      - name: Install Qt 6.10.3 (MSVC ARM64)
         uses: jurplel/install-qt-action@v4
         with:
-          version: "6.8.3"
+          version: "6.10.3"
           host: "windows_arm64"
           target: "desktop"
           arch: "win64_msvc2022_arm64"
-          modules: "qtpdf qtserialport qtwebsockets"
+          modules: "qtserialport qtwebsockets"
           cache: true
-          cache-key-prefix: "qt683-win-arm64"
+          cache-key-prefix: "qt6103-win-arm64"
+
+      - name: Install Qt 6.10.3 QtPdf (Windows ARM64)
+        run: python scripts/install-qt6-windows-arm64-pdf.py --qt-prefix "$env:QT_ROOT_DIR"
 
       - name: Configure CMake
         run: |
