@@ -67,21 +67,43 @@ foreach ($item in Get-ChildItem Env:) {
 }
 
 $marker = "___GS232B_VCVARS_ENV_START___"
-$output = & cmd.exe /d /c "`"$vcvars`" $vcvarsArch && echo $marker && set"
-if ($LASTEXITCODE -ne 0) {
-    throw "vcvarsall.bat 执行失败（退出码：$LASTEXITCODE）。"
+$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+$tempRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [System.IO.Path]::GetTempPath() }
+$tempCmd = Join-Path $tempRoot ("gs232b-vcvars-" + [System.Guid]::NewGuid().ToString("N") + ".cmd")
+
+# NOTE: 通过临时 .cmd 文件调用 vcvarsall.bat，规避 PowerShell 7 传参给 cmd.exe 时的引号转义
+# NOTE: 以及 `echo marker && set` 产生尾随空格导致标记匹配失败的问题。
+$cmdContent = @(
+    "@echo off"
+    "call `"$vcvars`" $vcvarsArch"
+    "if errorlevel 1 exit /b %errorlevel%"
+    "echo $marker"
+    "set"
+) -join "`r`n"
+
+try {
+    [System.IO.File]::WriteAllText($tempCmd, $cmdContent + "`r`n", $utf8NoBom)
+    $output = & cmd.exe /d /c $tempCmd
+    $exitCode = $LASTEXITCODE
+} finally {
+    if (Test-Path -LiteralPath $tempCmd) {
+        Remove-Item -LiteralPath $tempCmd -Force -ErrorAction SilentlyContinue
+    }
 }
 
 $capturing = $false
 $newEnv = @{}
 foreach ($line in $output) {
+    $text = [string]$line
     if (-not $capturing) {
-        if ($line -eq $marker) {
+        if ($text.Trim() -eq $marker) {
             $capturing = $true
+        } else {
+            Write-Host $text
         }
         continue
     }
-    if ($line -match '^([A-Za-z_][A-Za-z0-9_() .-]*)=(.*)$') {
+    if ($text -match '^([A-Za-z_][A-Za-z0-9_() .-]*)=(.*)$') {
         $name = $matches[1]
         $value = $matches[2]
         if ($name -ieq "PROMPT") {
@@ -91,9 +113,15 @@ foreach ($line in $output) {
     }
 }
 
+if ($exitCode -ne 0) {
+    throw "vcvarsall.bat 执行失败（退出码：$exitCode）。"
+}
 if (-not $capturing) {
     throw "未能从 vcvarsall.bat 输出中读取环境变量。"
 }
+
+$pathLines = [System.Collections.Generic.List[string]]::new()
+$envLines = [System.Collections.Generic.List[string]]::new()
 
 foreach ($entry in $newEnv.GetEnumerator()) {
     $name = $entry.Key
@@ -118,7 +146,7 @@ foreach ($entry in $newEnv.GetEnumerator()) {
         }
         # NOTE: GitHub Actions 逐行将 GITHUB_PATH 前置到 PATH，因此逆序写入以保持原有优先级。
         for ($i = $added.Count - 1; $i -ge 0; $i--) {
-            $added[$i] | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+            $pathLines.Add($added[$i])
         }
         continue
     }
@@ -127,6 +155,15 @@ foreach ($entry in $newEnv.GetEnumerator()) {
         if ($value -match "[\r\n]") {
             continue
         }
-        "$name=$value" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+        $envLines.Add("$name=$value")
     }
 }
+
+if ($pathLines.Count -gt 0) {
+    [System.IO.File]::AppendAllLines($env:GITHUB_PATH, $pathLines, $utf8NoBom)
+}
+if ($envLines.Count -gt 0) {
+    [System.IO.File]::AppendAllLines($env:GITHUB_ENV, $envLines, $utf8NoBom)
+}
+
+Write-Host "Exported $($pathLines.Count) PATH entries and $($envLines.Count) environment variables."

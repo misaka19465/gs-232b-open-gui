@@ -153,7 +153,7 @@ archs=$(lipo -archs "$main_binary")
     printf '错误：期望纯 arm64 架构，实际为：%s\n' "$archs" >&2
     exit 1
 }
-deps=$(otool -L "$main_binary")
+deps=$(otool -L "$main_binary" | tail -n +2)
 if printf '%s\n' "$deps" | grep -Fq "$qt_prefix" ||
    printf '%s\n' "$deps" | grep -Eq '(/Users/|/opt/homebrew/)'; then
     printf '错误：主程序仍依赖未重写路径的外部库：\n%s\n' "$deps" >&2
